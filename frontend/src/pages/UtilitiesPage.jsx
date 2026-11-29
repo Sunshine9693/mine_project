@@ -187,6 +187,7 @@ const UtilitiesPage = () => {
   };
 
   const handleCalculator = async () => {
+    setCalculatorResult(null);
     const expression = String(calculatorExpression || '').trim();
     if (!expression) {
       updateStatus('calculator', { error: 'Please enter an expression to calculate.' });

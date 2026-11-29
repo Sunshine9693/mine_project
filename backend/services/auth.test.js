@@ -1,46 +1,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const mongoose = require('mongoose');
-const User = require('../models/User');
-const { login } = require('../controllers/authController');
+const { getFirebaseAuth } = require('./firebaseAuthService');
 
-test('login returns a clear service unavailable response when MongoDB is disconnected', async () => {
-  const originalReadyState = mongoose.connection.readyState;
-  const originalFindOne = User.findOne;
-
-  Object.defineProperty(mongoose.connection, 'readyState', {
-    configurable: true,
-    get: () => 0,
-  });
-
-  User.findOne = async () => {
-    throw new Error('Database unavailable');
-  };
-
-  try {
-    const req = { body: { email: 'user@example.com', password: 'Password123' } };
-    const res = {
-      statusCode: 200,
-      status(code) {
-        this.statusCode = code;
-        return this;
-      },
-      json(payload) {
-        this.payload = payload;
-        return this;
-      }
-    };
-
-    await login(req, res);
-
-    assert.equal(res.statusCode, 503);
-    assert.equal(res.payload.success, false);
-    assert.match(res.payload.message, /temporarily unavailable|try again/i);
-  } finally {
-    User.findOne = originalFindOne;
-    Object.defineProperty(mongoose.connection, 'readyState', {
-      configurable: true,
-      get: () => originalReadyState,
-    });
-  }
+test('missing Firebase project fails closed with a configuration error', (t) => {
+  const project = process.env.FIREBASE_PROJECT_ID;
+  delete process.env.FIREBASE_PROJECT_ID;
+  t.after(() => { if (project !== undefined) process.env.FIREBASE_PROJECT_ID = project; });
+  assert.throws(() => getFirebaseAuth(), { status: 503 });
+});
+test('production refuses the insecure local authentication emulator', (t) => {
+  const previous = { project: process.env.FIREBASE_PROJECT_ID, mode: process.env.NODE_ENV, emulator: process.env.FIREBASE_AUTH_EMULATOR_HOST };
+  process.env.FIREBASE_PROJECT_ID = 'test-project'; process.env.NODE_ENV = 'production'; process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';
+  t.after(() => { for (const [key, value] of [['FIREBASE_PROJECT_ID', previous.project], ['NODE_ENV', previous.mode], ['FIREBASE_AUTH_EMULATOR_HOST', previous.emulator]]) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
+  assert.throws(() => getFirebaseAuth(), { status: 503 });
 });

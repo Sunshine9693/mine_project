@@ -35,7 +35,7 @@ const Register = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!name || !email || !password) {
+    if (name.trim().length < 2 || !email.trim() || !password) {
       showToast("Please fill in all fields", "error");
       return;
     }
@@ -85,7 +85,7 @@ const Register = () => {
             <h1 className="text-2xl font-light tracking-tight text-aura-text-primary text-center">
               Create{" "}
               <span className="font-semibold text-gradient-purple uppercase tracking-wider">
-                Sunshine
+                AURA
               </span>{" "}
               Account
             </h1>
@@ -99,7 +99,7 @@ const Register = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Name Field */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-aura-text-secondary tracking-wide uppercase px-1">
+              <label htmlFor="register-name" className="text-xs font-semibold text-aura-text-secondary tracking-wide uppercase px-1">
                 Full Name
               </label>
 
@@ -110,9 +110,10 @@ const Register = () => {
 
                 <input
                   type="text"
+                  id="register-name" autoComplete="name" minLength={2} maxLength={80}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Sunshine"
+                  placeholder="Your full name"
                   className="w-full pl-12 pr-4 py-3.5 rounded-2xl outline-none glass-input text-sm text-aura-text-primary placeholder-aura-text-muted focus:border-aura-soft-purple focus:ring-1 focus:ring-aura-soft-purple/30 transition-all"
                   required
                 />
@@ -121,7 +122,7 @@ const Register = () => {
 
             {/* Email Field */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-aura-text-secondary tracking-wide uppercase px-1">
+              <label htmlFor="register-email" className="text-xs font-semibold text-aura-text-secondary tracking-wide uppercase px-1">
                 Email
               </label>
 
@@ -132,6 +133,7 @@ const Register = () => {
 
                 <input
                   type="email"
+                  id="register-email" autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
@@ -143,7 +145,7 @@ const Register = () => {
 
             {/* Password Field */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-aura-text-secondary tracking-wide uppercase px-1">
+              <label htmlFor="register-password" className="text-xs font-semibold text-aura-text-secondary tracking-wide uppercase px-1">
                 Password
               </label>
 
@@ -154,6 +156,7 @@ const Register = () => {
 
                 <input
                   type={showPassword ? "text" : "password"}
+                  id="register-password" autoComplete="new-password" minLength={6} maxLength={128} aria-describedby="password-rule"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -178,6 +181,7 @@ const Register = () => {
               </div>
             </div>
 
+            <p id="password-rule" className="text-sm text-aura-text-secondary">Use 6–128 characters for your password.</p>
             {/* Submit Button */}
             <div className="pt-3">
               <PrimaryButton

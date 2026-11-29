@@ -1,7 +1,11 @@
 const axios = require('axios');
+const { getOpenWeather } = require('./openWeatherService');
 
 const cache = new Map();
 const CACHE_MS = 10 * 60 * 1000;
+const inFlight = new Map();
+const failures = new Map();
+const MAX_CACHE_ENTRIES = 128;
 
 const weatherError = (code, message, status = 502) =>
   Object.assign(new Error(message), { code, status });
@@ -93,7 +97,7 @@ const getWeatherDescription = (code) => {
   return descriptions[code] || 'Unknown';
 };
 
-const getWeather = async (cityOrLocation, userLocation = null) => {
+const fetchWeather = async (cityOrLocation, userLocation = null) => {
   const explicitCoordinates = cityOrLocation && typeof cityOrLocation === 'object' && Number.isFinite(cityOrLocation.latitude) && Number.isFinite(cityOrLocation.longitude)
     ? cityOrLocation
     : null;
@@ -230,8 +234,9 @@ const getWeather = async (cityOrLocation, userLocation = null) => {
 
     const data = weatherResponse.data;
 
-    const current = data.current;
-    const daily = data.daily;
+    const current = data?.current;
+    const daily = data?.daily;
+    if (!Number.isFinite(current?.temperature_2m) || !daily) throw new Error('Invalid weather provider response');
 
     // 3. Build 5-day forecast
     const forecast = (daily.time || []).map((date, index) => ({
@@ -291,6 +296,8 @@ const getWeather = async (cityOrLocation, userLocation = null) => {
       sunset: daily.sunset?.[0] || null,
 
       forecast,
+      provider: 'Open-Meteo',
+      fetchedAt: new Date().toISOString(),
     };
 
     // 5. Cache result
@@ -298,6 +305,7 @@ const getWeather = async (cityOrLocation, userLocation = null) => {
       value,
       expiresAt: Date.now() + CACHE_MS,
     });
+    if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
 
     return value;
   } catch (error) {
@@ -327,6 +335,42 @@ const getWeather = async (cityOrLocation, userLocation = null) => {
       502
     );
   }
+};
+
+const getWeather = async (cityOrLocation, userLocation = null) => {
+  const coordinates = cityOrLocation && typeof cityOrLocation === 'object' ? cityOrLocation : userLocation;
+  const city = typeof cityOrLocation === 'string' ? normalizeCity(cityOrLocation) : '';
+  const location = city || coordinates;
+  if (!city && !(Number.isFinite(coordinates?.latitude) && Number.isFinite(coordinates?.longitude))) throw weatherError('WEATHER_LOCATION_REQUIRED', 'Please enter a city and country.', 400);
+  const key = (city || `${coordinates.latitude},${coordinates.longitude}`).toLowerCase();
+  const cached = cache.get(key);
+  if (cached?.expiresAt > Date.now()) return cached.value;
+  if (inFlight.has(key)) return inFlight.get(key);
+  const failure = failures.get(key);
+  if (failure?.until > Date.now()) throw failure.error;
+  const request = (async () => {
+    try {
+      let value;
+      if (process.env.WEATHER_API_KEY) {
+        try { value = await getOpenWeather(location, process.env.WEATHER_API_KEY); }
+        catch { /* Fall back to the public provider without exposing API keys. */ }
+      }
+      if (!value) value = await fetchWeather(cityOrLocation, userLocation);
+      cache.set(key, { value, expiresAt: Date.now() + CACHE_MS });
+      if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
+      failures.delete(key);
+      return value;
+    } catch (error) {
+      // Brief cooldown prevents repeated clicks from hammering a busy provider.
+      if (error.status !== 400 && error.status !== 404) {
+        failures.set(key, { until: Date.now() + 30000, error });
+        if (failures.size > MAX_CACHE_ENTRIES) failures.delete(failures.keys().next().value);
+      }
+      throw error;
+    } finally { inFlight.delete(key); }
+  })();
+  inFlight.set(key, request);
+  return request;
 };
 
 module.exports = {

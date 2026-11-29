@@ -1,119 +1,108 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, onIdTokenChanged, sendPasswordResetEmail } from 'firebase/auth';
 import api from '../services/api';
+import { firebaseAuth, requireFirebaseAuth, authMessage } from '../services/firebase';
 
 const AuthContext = createContext(null);
-
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const refreshRequestRef = useRef(null);
+  const operationRef = useRef(false);
 
-  const refreshUser = useCallback(() => {
-    if (refreshRequestRef.current) return refreshRequestRef.current;
-    setLoading(true);
-    const request = (async () => {
-      try {
-        const response = await api.get('/auth/me');
-        const nextUser = response.data?.user || response.data?.data;
-        if (response.data?.success && nextUser) {
-          setUser(nextUser);
-          setIsAuthenticated(true);
-          return nextUser;
-        }
-        setUser(null);
-        setIsAuthenticated(false);
-      } catch {
-        setUser(null);
-        setIsAuthenticated(false);
-      } finally {
-        setLoading(false);
-        refreshRequestRef.current = null;
-      }
-      return null;
-    })();
-    refreshRequestRef.current = request;
-    return request;
-  }, []);
+  const refreshUser = async () => {
+    const { data } = await api.get('/auth/me');
+    const profile = data.user || data.data;
+    setUser(profile);
+    return profile;
+  };
 
   useEffect(() => {
-    refreshUser();
-  }, [refreshUser]);
+    if (!firebaseAuth) { setLoading(false); return; }
+    let generation = 0;
+    let disposed = false;
+    const unsubscribe = onIdTokenChanged(firebaseAuth, async (identity) => {
+      const current = ++generation;
+      if (operationRef.current) return;
+      if (!identity) { setUser(null); setLoading(false); return; }
+      try {
+        const { data } = await api.get('/auth/me');
+        if (!disposed && current === generation) setUser(data.user || data.data);
+      } catch (err) {
+        if (!disposed && current === generation) { setUser(null); setError(authMessage(err)); }
+      } finally {
+        if (!disposed && current === generation) setLoading(false);
+      }
+    });
+    return () => { disposed = true; unsubscribe(); };
+  }, []);
 
-  // Login handler
   const login = async (email, password) => {
+    operationRef.current = true;
     setError(null);
     try {
-      const response = await api.post('/auth/login', { email, password });
-      if (response.data && response.data.success) {
-        setUser(response.data.user || response.data.data);
-        setIsAuthenticated(true);
-        return { success: true };
+      const auth = requireFirebaseAuth();
+      const normalized = email.trim().toLowerCase();
+      try {
+        await signInWithEmailAndPassword(auth, normalized, password);
+      } catch (err) {
+        if (!['auth/invalid-credential', 'auth/user-not-found', 'auth/wrong-password'].includes(err.code)) throw err;
+        await api.post('/auth/migrate', { email: normalized, password });
+        await signInWithEmailAndPassword(auth, normalized, password);
       }
-      const message = response.data?.message || 'Login failed. Please try again.';
-      setError(message);
-      return { success: false, error: message };
+      await refreshUser();
+      return { success: true };
     } catch (err) {
-      const message = err.response?.data?.message || 'Login failed. Please check credentials.';
+      if (firebaseAuth?.currentUser) await signOut(firebaseAuth).catch(() => {});
+      const message = authMessage(err);
       setError(message);
-      return { success: false, error: message };
-    }
-  };
-
-  // Register handler
-  const register = async (name, email, password) => {
-    setError(null);
-    try {
-      const response = await api.post('/auth/register', { name, email, password });
-      if (response.data && response.data.success) {
-        setUser(response.data.user || response.data.data);
-        setIsAuthenticated(true);
-        return { success: true };
-      }
-      const message = response.data?.message || 'Registration failed. Please try again.';
-      setError(message);
-      return { success: false, error: message };
-    } catch (err) {
-      const message = err.response?.data?.message || 'Registration failed. Try again.';
-      setError(message);
-      return { success: false, error: message };
-    }
-  };
-
-  // Logout handler
-  const logout = async () => {
-    try {
-      await api.post('/auth/logout');
-    } catch (err) {
-      console.error('[AURA Auth] Logout API error:', err);
-    } finally {
       setUser(null);
-      setIsAuthenticated(false);
-    }
+      return { success: false, error: message };
+    } finally { operationRef.current = false; }
   };
 
-  return (
-    <AuthContext.Provider value={{
-      user,
-      setUser,
-      isAuthenticated,
-      loading,
-      error,
-      login,
-      register,
-      logout,
-      refreshUser,
-      setError
-    }}>      {children}
-    </AuthContext.Provider>
-  );
-};
+  const register = async (name, email, password) => {
+    operationRef.current = true;
+    setError(null);
+    try {
+      const trimmedName = name.trim();
+      if (trimmedName.length < 2 || trimmedName.length > 80) throw new Error('Name must be between 2 and 80 characters.');
+      const auth = requireFirebaseAuth();
+      await api.post('/auth/registration-check', { email: email.trim().toLowerCase() });
+      const { user: identity } = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+      await updateProfile(identity, { displayName: trimmedName });
+      await identity.getIdToken(true);
+      await api.get('/auth/me');
+      // Provisioning may precede the Firebase profile update.
+      await api.put('/users/me', { name: trimmedName, displayName: trimmedName });
+      await refreshUser();
+      return { success: true };
+    } catch (err) {
+      if (firebaseAuth?.currentUser) await signOut(firebaseAuth).catch(() => {});
+      const message = authMessage(err);
+      setError(message);
+      setUser(null);
+      return { success: false, error: message };
+    } finally { operationRef.current = false; }
+  };
 
+  const logout = async () => {
+    if (firebaseAuth) await signOut(firebaseAuth);
+    setUser(null);
+    await api.post('/auth/logout').catch(() => {});
+  };
+
+  const resetPassword = async (email) => {
+    try {
+      await sendPasswordResetEmail(requireFirebaseAuth(), email.trim());
+      return { success: true };
+    } catch (err) { return { success: false, error: authMessage(err) }; }
+  };
+
+  return <AuthContext.Provider value={{ user, setUser, isAuthenticated: Boolean(user), loading, error, setError, login, register, logout, refreshUser, resetPassword }}>{children}</AuthContext.Provider>;
+};
 export const useAuth = () => {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (!context) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 };

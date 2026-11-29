@@ -88,10 +88,12 @@ const UserSchema = new mongoose.Schema(
     // The password stored here is already bcrypt-hashed.
     // Plain-text passwords must NEVER be stored in MongoDB.
 
+    firebaseUid: { type: String, unique: true, sparse: true },
+
     password: {
       type: String,
 
-      required: [true, 'Password is required'],
+      required: function () { return !this.firebaseUid; },
 
       minlength: [
         6,

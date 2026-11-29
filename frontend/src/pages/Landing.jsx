@@ -18,7 +18,7 @@ const Landing = () => {
         className="flex justify-center md:justify-start items-center gap-3 w-full"
       >
         <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-[#9B5DE5] to-[#C58AF2] shadow-sm animate-breath" />
-        <span className="text-lg font-bold tracking-widest text-gradient-purple uppercase select-none">Sunshine</span>
+        <span className="text-lg font-bold tracking-widest text-gradient-purple uppercase select-none">AURA</span>
       </motion.header>
 
       {/* Main Content Area */}
@@ -41,7 +41,7 @@ const Landing = () => {
             transition={{ duration: 0.6, delay: 0.4 }}
             className="text-4xl md:text-5xl lg:text-6xl font-extralight tracking-tight text-aura-text-primary leading-tight"
           >
-            Meet <span className="font-normal text-aura-primary-purple">Sunshine.</span><br className="hidden md:inline" />
+            Meet <span className="font-normal text-aura-primary-purple">AURA.</span><br className="hidden md:inline" />
             Your voice companion for every thought.
           </motion.h1>
 
@@ -78,7 +78,7 @@ const Landing = () => {
         transition={{ duration: 0.6, delay: 0.8 }}
         className="w-full text-center text-xs text-aura-text-muted select-none"
       >
-        <p>© {new Date().getFullYear()} Sunshine. Designed for efficiency.</p>
+        <p>© {new Date().getFullYear()} AURA. Designed for efficiency.</p>
       </motion.footer>
     </div>
   );

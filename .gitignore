@@ -11,6 +11,8 @@ cookies.txt
 
 # Logs
 *.log
+*-service-account*.json
+firebase-adminsdk*.json
 
 # Build files
 dist/

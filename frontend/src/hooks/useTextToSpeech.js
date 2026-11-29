@@ -7,19 +7,19 @@ const defaultSettings = {
   rate: 1,
   pitch: 1,
   volume: 1,
-  autoSpeak: true,
+  autoSpeak: false,
 };
 
-const getStoredSettings = () => {
+const getStoredSettings = (storageKey, defaults) => {
   if (typeof window === 'undefined') {
-    return defaultSettings;
+    return defaults;
   }
 
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...defaultSettings, ...JSON.parse(raw) } : defaultSettings;
+    const raw = window.localStorage.getItem(storageKey);
+    return raw ? { ...defaults, ...JSON.parse(raw) } : defaults;
   } catch {
-    return defaultSettings;
+    return defaults;
   }
 };
 
@@ -61,7 +61,9 @@ export const toSpeechText = (text) => String(text || '')
   .replace(/\s+/g, ' ')
   .trim();
 
-export const useTextToSpeech = () => {
+export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
+  const storageKey = `${STORAGE_KEY}:${userId}`;
+  const [initializedKey, setInitializedKey] = useState(null);
   const [voices, setVoices] = useState([]);
   const [selectedVoiceName, setSelectedVoiceName] = useState(defaultSettings.voiceName);
   const [rate, setRate] = useState(defaultSettings.rate);
@@ -77,13 +79,14 @@ export const useTextToSpeech = () => {
   );
 
   useEffect(() => {
-    const settings = getStoredSettings();
-    setSelectedVoiceName(settings.voiceName || '');
-    setRate(settings.rate || 1);
-    setPitch(settings.pitch || 1);
-    setVolume(settings.volume ?? 1);
-    setAutoSpeak(settings.autoSpeak ?? true);
-  }, []);
+    const saved = getStoredSettings(storageKey, defaultSettings);
+    setSelectedVoiceName(saved.voiceName || '');
+    setRate(settings.speed ?? saved.rate ?? 1);
+    setPitch(saved.pitch ?? 1);
+    setVolume(saved.volume ?? 1);
+    setAutoSpeak(settings.autoSpeak ?? saved.autoSpeak ?? false);
+    setInitializedKey(storageKey);
+  }, [storageKey, settings.speed, settings.autoSpeak]);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -108,12 +111,12 @@ export const useTextToSpeech = () => {
   }, [selectedVoiceName]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
+    if (typeof window === 'undefined' || initializedKey !== storageKey) {
       return;
     }
 
     window.localStorage.setItem(
-      STORAGE_KEY,
+      storageKey,
       JSON.stringify({
         voiceName: selectedVoiceName,
         rate,
@@ -122,7 +125,7 @@ export const useTextToSpeech = () => {
         autoSpeak,
       }),
     );
-  }, [selectedVoiceName, rate, pitch, volume, autoSpeak]);
+  }, [selectedVoiceName, rate, pitch, volume, autoSpeak, storageKey, initializedKey]);
 
   useEffect(() => () => {
     window.speechSynthesis?.cancel?.();

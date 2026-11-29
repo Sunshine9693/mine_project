@@ -5,11 +5,14 @@ import api from '../services/api';
 import GlassCard from '../components/GlassCard';
 import PrimaryButton from '../components/PrimaryButton';
 import Toast from '../components/Toast';
+import { useAuth } from '../context/AuthContext';
 
 const emptyForm = { title: '', description: '', date: '', time: '', priority: 'MEDIUM', enabled: true };
 
 const RemindersPage = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const [filter, setFilter] = useState('upcoming');
   const [reminders, setReminders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(emptyForm);
@@ -32,7 +35,7 @@ const RemindersPage = () => {
     loadReminders();
   }, []);
 
-  const upcoming = useMemo(() => reminders.filter((reminder) => !reminder.completed && reminder.enabled), [reminders]);
+  const visibleReminders = useMemo(() => reminders.filter((reminder) => filter === 'all' || (filter === 'completed' ? reminder.completed : filter === 'paused' ? !reminder.completed && !reminder.enabled : !reminder.completed && reminder.enabled)), [reminders, filter]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -47,6 +50,10 @@ const RemindersPage = () => {
 
     if (!payload.title) {
       setToastMessage('Reminder title is required');
+      return;
+    }
+    if (payload.enabled && (!payload.date || !payload.time)) {
+      setToastMessage('An enabled reminder requires a date and time.');
       return;
     }
 
@@ -97,7 +104,7 @@ const RemindersPage = () => {
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-2rem)] select-none max-w-5xl mx-auto w-full">
       <div className="flex items-center justify-between mb-6">
-        <button onClick={() => navigate('/dashboard')} className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm">
+        <button aria-label="Back to dashboard" onClick={() => navigate('/dashboard')} className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm">
           <ArrowLeft className="w-5 h-5" />
         </button>
         <h2 className="text-base font-semibold tracking-wide text-aura-text-primary">Reminders</h2>
@@ -106,11 +113,15 @@ const RemindersPage = () => {
 
       <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
         <GlassCard className="p-5">
+          <label htmlFor="reminder-filter" className="sr-only">Filter reminders</label>
+          <select id="reminder-filter" value={filter} onChange={(event) => setFilter(event.target.value)} className="glass-input rounded-xl p-3 mb-4 w-full">
+            <option value="upcoming">Active</option><option value="paused">Paused</option><option value="completed">Completed</option><option value="all">All reminders</option>
+          </select>
           {loading ? (
             <div className="py-8 text-center text-sm text-aura-text-muted">Loading reminders...</div>
-          ) : upcoming.length ? (
+          ) : visibleReminders.length ? (
             <div className="space-y-3">
-              {upcoming.map((reminder) => (
+              {visibleReminders.map((reminder) => (
                 <div key={reminder._id} className={`rounded-2xl border p-4 ${reminder.completed ? 'border-emerald-200 bg-emerald-50/30' : 'border-white/60 bg-white/30'}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
@@ -121,6 +132,7 @@ const RemindersPage = () => {
                       {reminder.description && <p className="text-xs text-aura-text-secondary mt-2 whitespace-pre-wrap">{reminder.description}</p>}
                       <div className="flex flex-wrap gap-2 mt-3 text-[10px]">
                         <span className="px-2 py-1 rounded-full bg-aura-lavender/40 text-aura-soft-purple">{reminder.priority}</span>
+                        <span>{reminder.completed ? 'Completed' : reminder.enabled ? 'Active' : 'Paused'}</span>
                         {reminder.date && <span className="px-2 py-1 rounded-full bg-white/60 text-aura-text-secondary">{reminder.date}</span>}
                         {reminder.time && <span className="px-2 py-1 rounded-full bg-white/60 text-aura-text-secondary">{reminder.time}</span>}
                       </div>
@@ -135,7 +147,7 @@ const RemindersPage = () => {
               ))}
             </div>
           ) : (
-            <div className="py-8 text-center text-sm text-aura-text-muted">No upcoming reminders.</div>
+            <div className="py-8 text-center text-sm text-aura-text-muted">No reminders match this filter.</div>
           )}
         </GlassCard>
 
@@ -148,14 +160,15 @@ const RemindersPage = () => {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <input value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="Reminder title" className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
-            <textarea value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Description" rows={4} className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none resize-none" />
+            <p className="text-sm text-aura-text-secondary">Schedule timezone: {user?.timezone || 'Asia/Kolkata'}. A date and time are required for active reminders.</p>
+            <input value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} aria-label="Reminder title" placeholder="Reminder title" className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
+            <textarea value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} aria-label="Description" placeholder="Description" rows={4} className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none resize-none" />
             <div className="grid grid-cols-2 gap-3">
-              <input type="date" value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
-              <input type="time" value={form.time} onChange={(event) => setForm((current) => ({ ...current, time: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
+              <input aria-label="Reminder date" required={form.enabled} type="date" value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
+              <input aria-label="Reminder time" required={form.enabled} type="time" value={form.time} onChange={(event) => setForm((current) => ({ ...current, time: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <select value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none">
+              <select aria-label="Priority" value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none">
                 <option value="LOW">Low</option>
                 <option value="MEDIUM">Medium</option>
                 <option value="HIGH">High</option>

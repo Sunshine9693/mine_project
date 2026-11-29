@@ -68,7 +68,9 @@ const isBirthdayToday = (birthday, timezone) => {
 const Dashboard = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState('All');
+  const [allHistory, setAllHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
   const [profileOpen, setProfileOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState('info');
@@ -99,20 +101,14 @@ const Dashboard = () => {
     { title: 'Unit Converter', description: 'Measure and convert', icon: Ruler, path: '/utilities?tool=unit' },
   ];
 
-  const filterPills = ['All', 'Reminders', 'Music', 'Searches'];
-
-  // Mock chat history
-  const allHistory = [
-    { id: 1, title: 'Draft email to design team', category: 'Searches', time: '10m ago', icon: MessageSquare },
-    { id: 2, title: 'Call dentist tomorrow at 3 PM', category: 'Reminders', time: '2h ago', icon: Calendar },
-    { id: 3, title: 'Ambient focus study beats', category: 'Music', time: 'Yesterday', icon: Music },
-    { id: 4, title: 'React Router deployment docs', category: 'Searches', time: 'Yesterday', icon: Search },
-    { id: 5, title: 'Set alert: Hydration check', category: 'Reminders', time: '2 days ago', icon: Calendar },
-  ];
-
-  const filteredHistory = activeTab === 'All' 
-    ? allHistory 
-    : allHistory.filter(item => item.category === activeTab);
+  const loadHistory = async () => {
+    try {
+      setHistoryError('');
+      const { data } = await api.get('/conversations');
+      setAllHistory((data.conversations || []).slice(0, 5));
+    } catch { setHistoryError('Unable to load chat history. Please try again.'); }
+    finally { setHistoryLoading(false); }
+  };
 
   useEffect(() => {
     const loadSummary = async () => {
@@ -127,6 +123,7 @@ const Dashboard = () => {
     };
 
     loadSummary();
+    loadHistory();
   }, []);
 
   useEffect(() => {
@@ -165,7 +162,7 @@ const Dashboard = () => {
         setConversationId(data.conversationId);
       }
 
-      showToast(data.response || 'Response received', 'success');
+      navigate(`/assistant?conversation=${data.conversationId || conversationId}`);
     } catch (error) {
       console.error('[AURA Dashboard Chat Error]:', error);
       showToast(error.response?.data?.message || 'AURA could not process that request. Please try again.', 'error');
@@ -181,13 +178,14 @@ const Dashboard = () => {
       <div className="space-y-6">
         {/* Profile and Greetings */}
         <ProfileHeader
-          username={user?.name || ''}
+          username={user?.displayName || user?.name || ''}
           timeOfDay={currentTimeOfDay}
           avatar={user?.avatar}
           isBirthday={birthdayToday}
           reducedMotion={Boolean(user?.preferences?.reducedMotion)}
           accentColor={user?.preferences?.accentColor || '#9B5DE5'}
           onProfileClick={() => setProfileOpen(true)}
+          onPremiumClick={() => showToast("Premium plans are not available yet. You can keep using AURA’s current features.")}
         />
 
         <div className="grid grid-cols-2 gap-4 md:gap-5 pt-2">
@@ -264,51 +262,31 @@ const Dashboard = () => {
             </button>
           </div>
 
-          {/* Filter Pills */}
-          <div className="flex items-center gap-2.5 sm:gap-2.5 overflow-x-auto pb-1 scrollbar-thin">
-            {filterPills.map((pill) => {
-              const isActive = activeTab === pill;
-              return (
-                <button
-                  key={pill}
-                  onClick={() => setActiveTab(pill)}
-                  className={`flex items-center justify-center min-w-fit px-5 py-2.5 rounded-full text-xs font-medium transition-all duration-300 whitespace-nowrap text-center ${
-                    isActive
-                      ? 'btn-gradient-purple text-white shadow-sm'
-                      : 'glass-card text-aura-text-secondary hover:text-aura-primary-purple hover:bg-white/50 border border-white/60'
-                  }`}
-                >
-                  {pill}
-                </button>
-              );
-            })}
-          </div>
-
           {/* History List */}
           <div className="space-y-3">
-            {filteredHistory.length > 0 ? (
-              filteredHistory.map((item) => (
-                <div 
-                  key={item.id}
-                  onClick={() => showToast(`Opening logs for: "${item.title}"`, 'info')}
-                  className="glass-card hover:bg-white/45 p-4 rounded-2xl flex items-center justify-between transition-all duration-200 cursor-pointer border border-white/40 shadow-sm"
+            {historyLoading ? <p role="status">Loading chat history...</p> : historyError ? <div role="alert">{historyError} <button onClick={loadHistory} className="underline">Retry</button></div> : allHistory.length > 0 ? (
+              allHistory.map((item) => (
+                <button type="button"
+                  key={item._id}
+                  onClick={() => navigate(`/assistant?conversation=${item._id}`)}
+                  className="w-full text-left glass-card hover:bg-white/45 p-4 rounded-2xl flex items-center justify-between transition-all duration-200 cursor-pointer border border-white/40 shadow-sm"
                 >
                   <div className="flex items-center gap-3">
                     <div className="p-2 rounded-xl bg-aura-lavender/40 text-aura-soft-purple">
-                      <item.icon className="w-4 h-4" />
+                      <MessageSquare className="w-4 h-4" />
                     </div>
                     <span className="text-xs md:text-sm font-medium text-aura-text-primary line-clamp-1">
                       {item.title}
                     </span>
                   </div>
                   <span className="text-[10px] text-aura-text-muted font-medium pr-1 whitespace-nowrap">
-                    {item.time}
+                    {new Date(item.updatedAt).toLocaleDateString(undefined, { timeZone: user?.timezone || 'Asia/Kolkata' })}
                   </span>
-                </div>
+                </button>
               ))
             ) : (
               <div className="text-center py-6 text-xs text-aura-text-muted">
-                No items in this category yet.
+                No conversations yet. Ask AURA to start your first chat.
               </div>
             )}
           </div>
