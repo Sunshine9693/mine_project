@@ -33,6 +33,8 @@ const addDays = (date, days, timeZone) => {
 const resolveReminderDate = (input = 'today', timezone = DEFAULT_TIMEZONE) => {
   const value = String(input || '').trim().toLowerCase();
   const today = new Date();
+  // Keep explicit calendar dates unchanged so validation can reject February 30.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const offsets = {
     today: 0,
     tomorrow: 1,
@@ -71,7 +73,7 @@ const resolveReminderDate = (input = 'today', timezone = DEFAULT_TIMEZONE) => {
       saturday: 6,
       sunday: 0,
     };
-    const currentDay = today.getDay();
+    const currentDay = new Date(`${addDays(today, 0, timezone)}T00:00:00Z`).getUTCDay();
     const nextNumber = dayMap[targetDay];
     const delta = (nextNumber - currentDay + 7) % 7 || 7;
     return addDays(today, delta, timezone);

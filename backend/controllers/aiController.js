@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
-const { generateAIResponse, MAX_CONTEXT_MESSAGES } = require('../services/aiService');
+const { generateAIResponse } = require('../services/aiService');
+const { normalizeCommand, isUnsupportedActionRequest } = require('../services/commandLanguage');
+const { validateReminderSchedule } = require('../services/reminderValidation');
 const { detectIntent, parseNoteInput, parseTaskInput, parseReminderInput } = require('../services/intentService');
 const { resolveReminderDate } = require('../utils/timezone');
 const Conversation = require('../models/Conversation');
@@ -9,6 +11,7 @@ const Task = require('../models/Task');
 const Reminder = require('../models/Reminder');
 const User = require('../models/User');
 const { routeAction } = require('../services/actionRouter');
+const { escapeRegex, parseRecordTarget, findRecordTarget } = require('../services/recordTarget');
 
 const MAX_MESSAGE_LENGTH = 8000;
 const ACTION_INTENTS = new Set([
@@ -76,7 +79,7 @@ const parseMemoryInstruction = (message) => {
   return { key: 'user_note', value: content, category: 'personal' };
 };
 
-const memoryResponse = (type, message, action = null) => ({ type, message, action });
+const memoryResponse = (type, message, action = null) => ({ type, message, action: action ? { type, data: action } : null });
 
 const buildNoteSearchQuery = (message) => {
   const search = String(message || '')
@@ -122,7 +125,7 @@ const performProductivityIntent = async ({ intent, message, userId }) => {
 
   if (intent === 'SEARCH_NOTES' || intent === 'GET_NOTES') {
     const queryText = buildNoteSearchQuery(message);
-    const search = queryText || undefined;
+    const search = queryText ? escapeRegex(queryText) : undefined;
     const filter = { userId };
     if (search) {
       filter.$or = [
@@ -141,22 +144,22 @@ const performProductivityIntent = async ({ intent, message, userId }) => {
   }
 
   if (intent === 'UPDATE_NOTE') {
-    const noteName = String(message).match(/(?:my\s+)?([a-z0-9\s-]+?)\s+note/i)?.[1] || 'Untitled';
-    const note = await Note.findOne({ userId, title: { $regex: noteName, $options: 'i' } }).sort({ updatedAt: -1 });
+    const target = parseRecordTarget(message, 'note');
+    const note = await findRecordTarget(Note, userId, target.title);
     if (!note) {
       return memoryResponse('UPDATE_NOTE', 'I could not find a matching note to update.', null);
     }
 
-    const nextText = String(message).replace(/^(?:update|edit)\s+/i, '').replace(new RegExp(`(?:my\s+)?${noteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+note`, 'i'), '').trim();
-    note.content = nextText || note.content;
-    note.title = note.title;
+    const nextText = target.instruction.replace(/^(?:content\s+)?(?:to|with|:)\s*/i, '').trim();
+    if (!nextText) return memoryResponse('UPDATE_NOTE', 'Please include the new content: Update my exact title note to your new text.');
+    note.content = nextText;
     await note.save();
     return memoryResponse('UPDATE_NOTE', `I updated the note "${note.title}".`, { note: { id: note._id, title: note.title, content: note.content } });
   }
 
   if (intent === 'DELETE_NOTE') {
-    const titleMatch = String(message).match(/(?:delete|remove)\s+(?:my\s+)?(.+?)(?:\s+note|$)/i)?.[1] || '';
-    const note = await Note.findOne({ userId, title: { $regex: titleMatch || '.', $options: 'i' } }).sort({ updatedAt: -1 });
+    const target = parseRecordTarget(message, 'note');
+    const note = await findRecordTarget(Note, userId, target.title);
     if (!note) {
       return memoryResponse('DELETE_NOTE', 'I could not find a note to delete.', null);
     }
@@ -166,8 +169,8 @@ const performProductivityIntent = async ({ intent, message, userId }) => {
   }
 
   if (intent === 'PIN_NOTE') {
-    const titleMatch = String(message).match(/(?:pin\s+my\s+|pin\s+)(.+?)(?:\s+note|$)/i)?.[1] || '';
-    const note = await Note.findOne({ userId, title: { $regex: titleMatch || '.', $options: 'i' } }).sort({ updatedAt: -1 });
+    const target = parseRecordTarget(message, 'note');
+    const note = await findRecordTarget(Note, userId, target.title);
     if (!note) {
       return memoryResponse('PIN_NOTE', 'I could not find a note to pin.', null);
     }
@@ -200,7 +203,7 @@ const performProductivityIntent = async ({ intent, message, userId }) => {
     if (/completed|done/i.test(message)) query.completed = true;
     if (/high[- ]?priority/i.test(message)) query.priority = 'HIGH';
     if (queryText) {
-      query.$or = [{ title: { $regex: queryText, $options: 'i' } }, { description: { $regex: queryText, $options: 'i' } }, { category: { $regex: queryText, $options: 'i' } }];
+      query.$or = [{ title: { $regex: escapeRegex(queryText), $options: 'i' } }, { description: { $regex: escapeRegex(queryText), $options: 'i' } }, { category: { $regex: escapeRegex(queryText), $options: 'i' } }];
     }
 
     const tasks = await Task.find(query).sort({ completed: 1, dueDate: 1, updatedAt: -1 }).lean();
@@ -212,23 +215,27 @@ const performProductivityIntent = async ({ intent, message, userId }) => {
   }
 
   if (intent === 'UPDATE_TASK') {
-    const titleMatch = String(message).match(/(?:my\s+)?([a-z0-9\s-]+?)\s+task/i)?.[1] || 'task';
-    const task = await Task.findOne({ userId, title: { $regex: titleMatch, $options: 'i' } }).sort({ updatedAt: -1 });
+    const target = parseRecordTarget(message, 'task');
+    const task = await findRecordTarget(Task, userId, target.title);
     if (!task) {
       return memoryResponse('UPDATE_TASK', 'I could not find a matching task to update.', null);
     }
 
-    const parsed = parseTaskInput(message);
-    task.title = parsed.title || task.title;
-    task.priority = parsed.priority || task.priority;
-    task.category = parsed.category || task.category;
+    const instruction = target.instruction;
+    const rename = instruction.match(/^(?:title\s+)?to\s+(.+)/i);
+    const priority = instruction.match(/\b(high|medium|low)(?:[- ]priority)?\b/i);
+    const category = instruction.match(/category\s+(?:to\s+)?(.+)/i);
+    if (!rename && !priority && !category) return memoryResponse('UPDATE_TASK', 'Please specify a title, priority, or category to change.');
+    if (rename && !priority && !category) task.title = rename[1].trim();
+    if (priority) task.priority = priority[1].toUpperCase();
+    if (category) task.category = category[1].trim();
     await task.save();
     return memoryResponse('UPDATE_TASK', `I updated the task "${task.title}".`, { task: { id: task._id, title: task.title, priority: task.priority } });
   }
 
   if (intent === 'COMPLETE_TASK') {
-    const titleMatch = String(message).match(/(?:my\s+)?([a-z0-9\s-]+?)\s+task/i)?.[1] || '';
-    const task = await Task.findOne({ userId, title: { $regex: titleMatch || '.', $options: 'i' } }).sort({ updatedAt: -1 });
+    const target = parseRecordTarget(message, 'task');
+    const task = await findRecordTarget(Task, userId, target.title);
     if (!task) {
       return memoryResponse('COMPLETE_TASK', 'I could not find a task to mark complete.', null);
     }
@@ -239,8 +246,8 @@ const performProductivityIntent = async ({ intent, message, userId }) => {
   }
 
   if (intent === 'DELETE_TASK') {
-    const titleMatch = String(message).match(/(?:delete|remove)\s+(?:my\s+)?(.+?)(?:\s+task|$)/i)?.[1] || '';
-    const task = await Task.findOne({ userId, title: { $regex: titleMatch || '.', $options: 'i' } }).sort({ updatedAt: -1 });
+    const target = parseRecordTarget(message, 'task');
+    const task = await findRecordTarget(Task, userId, target.title);
     if (!task) {
       return memoryResponse('DELETE_TASK', 'I could not find a task to delete.', null);
     }
@@ -251,11 +258,14 @@ const performProductivityIntent = async ({ intent, message, userId }) => {
 
   if (intent === 'CREATE_REMINDER') {
     const parsed = parseReminderInput(message);
+    if (!parsed.date || !parsed.time) return memoryResponse('CREATE_REMINDER', 'Please include a date and time, for example: Remind me tomorrow at 10 AM to review my notes.');
+    const date = resolveReminderDate(parsed.date);
+    validateReminderSchedule({ date, time: parsed.time });
     const reminder = await Reminder.create({
       userId,
       title: parsed.title,
       description: String(message).trim(),
-      date: resolveReminderDate(parsed.date),
+      date,
       time: parsed.time,
       priority: parsed.priority,
       enabled: parsed.enabled,
@@ -290,8 +300,8 @@ const performProductivityIntent = async ({ intent, message, userId }) => {
   }
 
   if (intent === 'DELETE_REMINDER') {
-    const titleMatch = String(message).match(/(?:cancel|delete|remove)\s+(?:my\s+)?(.+?)(?:\s+reminder|$)/i)?.[1] || '';
-    const reminder = await Reminder.findOne({ userId, title: { $regex: titleMatch || '.', $options: 'i' } }).sort({ updatedAt: -1 });
+    const target = parseRecordTarget(message, 'reminder');
+    const reminder = await findRecordTarget(Reminder, userId, target.title);
     if (!reminder) {
       return memoryResponse('DELETE_REMINDER', 'I could not find a reminder to cancel.', null);
     }
@@ -360,6 +370,7 @@ const errorResponse = (error) => {
 };
 
 exports.chat = async (req, res) => {
+  let activeConversation;
   try {
     const message = normalizeText(req.body.message);
     if (!message) return res.status(400).json({ success: false, message: 'Message is required' });
@@ -369,7 +380,8 @@ exports.chat = async (req, res) => {
     const inputType = req.body.inputType === 'VOICE' ? 'VOICE' : 'TEXT';
     const intent = detectIntent(message);
     const conversation = await ensureConversation({ conversationId: req.body.conversationId, userId, message });
-    const history = conversation.messages.slice(-MAX_CONTEXT_MESSAGES).map(({ role, content }) => ({ role, content }));
+    activeConversation = conversation;
+    const history = conversation.messages.map(({ role, content, type }) => ({ role, content, type }));
     conversation.messages.push({ role: 'user', content: message, type: 'message', inputType });
 
     let result;
@@ -381,14 +393,18 @@ exports.chat = async (req, res) => {
         userLocation: req.body.location || req.body.userLocation || null,
       });
     } else if (handler === 'chat') {
-      const [user, memories] = await Promise.all([
-        User.findById(userId).select('name preferences assistantSettings').lean(),
-        Memory.find({ userId }).sort({ updatedAt: -1 }).limit(50).lean(),
-      ]);
-      const aiResult = await generateAIResponse({ message, history, user, memories });
-      result = memoryResponse('CHAT', aiResult.message, null);
+      if (isUnsupportedActionRequest(message)) {
+        result = memoryResponse('CLARIFICATION', 'I have not saved or changed anything. Please use a clear command, for example: Create a note: your text; Create a task: your task; or Remind me tomorrow at 10 AM to review notes.');
+      } else {
+        const [user, memories] = await Promise.all([
+          User.findById(userId).select('name preferences assistantSettings').lean(),
+          Memory.find({ userId }).sort({ updatedAt: -1 }).limit(50).lean(),
+        ]);
+        const aiResult = await generateAIResponse({ message, history, user, memories });
+        result = memoryResponse('CHAT', aiResult.message, null);
+      }
     } else if (handler === 'productivity') {
-      result = await performProductivityIntent({ intent, message, userId });
+      result = await performProductivityIntent({ intent, message: normalizeCommand(message), userId });
     } else if (handler === 'memory') {
       result = await performMemoryIntent({ intent, message, userId });
     } else {
@@ -409,7 +425,7 @@ exports.chat = async (req, res) => {
   } catch (error) {
     const safeError = errorResponse(error);
     console.error('[AURA AI Controller Error]:', error.code || error.message);
-    return res.status(safeError.status).json({ success: false, code: safeError.code, message: safeError.message });
+    return res.status(safeError.status).json({ success: false, code: safeError.code, message: safeError.message, ...(error.weatherFallback && activeConversation ? { weatherFallback: error.weatherFallback, conversationId: activeConversation._id } : {}) });
   }
 };
 

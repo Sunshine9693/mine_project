@@ -1,6 +1,6 @@
 const axios = require('axios');
 
-const MAX_CONTEXT_MESSAGES = 12;
+const { MAX_CONTEXT_MESSAGES, selectConversationContext } = require('./conversationContext');
 const MAX_MEMORIES = 8;
 const MAX_PROVIDER_RETRIES = 2;
 const RETRY_DELAYS_MS = [500, 1000];
@@ -41,6 +41,8 @@ When asked who created or developed you:
 Say that AURA was developed by Sana as a personal AI assistant project.
 
 Be conversational and concise when appropriate. Use relevant user memories naturally, but do not mention the memory system unless asked. Never claim an action was completed unless the backend actually completed it. Do not invent access to tools, reminders, accounts, or real-world information. If something cannot be done, explain that clearly and suggest the next best option.
+
+Use the supplied conversation to answer follow-up questions. A profile name is not a substitute for a nickname or codename mentioned in the chat. If a requested fact is absent, say you do not have it; never guess. Match the user's language, including Hindi or Hinglish.
 
 User name: ${user.name || 'there'}.
 ${memoryContext}`;
@@ -159,6 +161,8 @@ const generateAIResponse = async ({
   history = [],
   user = {},
   memories = [],
+  systemPrompt,
+  temperature = 0.4,
 }) => {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   const model = process.env.OPENROUTER_MODEL?.trim();
@@ -174,10 +178,9 @@ const generateAIResponse = async ({
   const messages = [
     {
       role: 'system',
-      content: buildSystemPrompt(user, relevantMemories),
+      content: systemPrompt || buildSystemPrompt(user, relevantMemories),
     },
-    ...history
-      .slice(-MAX_CONTEXT_MESSAGES)
+    ...selectConversationContext(history, message)
       .map(({ role, content }) => ({
         role: role === 'assistant' ? 'assistant' : 'user',
         content: String(content || ''),
@@ -191,7 +194,7 @@ const generateAIResponse = async ({
   const requestBody = {
     model,
     messages,
-    temperature: 0.7,
+    temperature,
     stream: false,
   };
 

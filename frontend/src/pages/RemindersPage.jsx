@@ -7,6 +7,7 @@ import PrimaryButton from '../components/PrimaryButton';
 import Toast from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 
+import { normalizeReminderTime } from '../services/reminderTime';
 const emptyForm = { title: '', description: '', date: '', time: '', priority: 'MEDIUM', enabled: true };
 
 const RemindersPage = () => {
@@ -77,7 +78,7 @@ const RemindersPage = () => {
       title: reminder.title,
       description: reminder.description || '',
       date: reminder.date || '',
-      time: reminder.time || '',
+      time: normalizeReminderTime(reminder.time),
       priority: reminder.priority,
       enabled: reminder.enabled,
     });

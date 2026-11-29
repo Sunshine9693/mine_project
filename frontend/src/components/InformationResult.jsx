@@ -4,6 +4,10 @@ import { ExternalLink, Droplets, Wind, Sunrise, Sunset, Calculator, Clock3, Cale
 const InformationResult = ({ action }) => {
   if (!action?.type) return null;
   const data = action.data || {};
+  const record = data.note || data.task || data.reminder;
+  if (record) return <div className="glass-card rounded-[22px] border border-white/60 p-4 text-left"><p className="font-medium">{record.title}</p>{record.content && <p className="mt-2 text-sm whitespace-pre-wrap">{record.content}</p>}{record.priority && <p className="mt-2 text-xs">Priority: {record.priority}</p>}{record.date && <p className="mt-2 text-sm">{record.date} at {record.time}</p>}</div>;
+  const records = data.notes || data.tasks || data.reminders;
+  if (records?.length) return <ul className="glass-card rounded-[22px] border border-white/60 p-4 space-y-2">{records.map((item) => <li key={item.id || item._id} className="text-sm">{item.title}{item.time ? ` — ${item.date} ${item.time}` : ''}</li>)}</ul>;
 
   if (action.type === 'WEATHER') return (
     <div className="glass-card w-full rounded-[24px] border border-white/60 p-5 text-left">

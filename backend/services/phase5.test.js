@@ -16,7 +16,7 @@ test('parses reminder details from natural language', () => {
   const reminder = parseReminderInput('Remind me tomorrow at 10 AM to revise DBMS.');
   assert.equal(reminder.title, 'revise DBMS');
   assert.equal(reminder.date, 'tomorrow');
-  assert.equal(reminder.time, '10:00 AM');
+  assert.equal(reminder.time, '10:00');
   assert.equal(reminder.priority, 'MEDIUM');
 });
 
