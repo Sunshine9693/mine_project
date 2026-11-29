@@ -80,7 +80,13 @@ const routeAction = async ({ intent, message, userLocation = null }) => {
       fallbackCity: process.env.DEFAULT_WEATHER_CITY,
     });
 
-    const weather = await getWeather(resolvedLocation.location || null, userLocation || null);
+    let weather;
+    try {
+      weather = await getWeather(resolvedLocation.location || null, userLocation || null);
+    } catch (error) {
+      if (typeof resolvedLocation.location === 'string' && (error.status >= 429 || !error.status)) error.weatherFallback = { city: resolvedLocation.location };
+      throw error;
+    }
     return response('WEATHER', `${weather.city}: ${weather.temperature}°C, ${weather.condition}. Feels like ${weather.feelsLike}°C.`, weather);
   }
   if (intent === 'WEB_SEARCH' || intent === 'SEARCH') {

@@ -11,12 +11,17 @@ import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import ChatInput from '../components/ChatInput';
 import InformationResult from '../components/InformationResult';
 import { useAuth } from '../context/AuthContext';
+import { sendAssistantRequest } from '../services/assistantClient';
 
 const Assistant = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const chatInputRef = useRef(null);
-  const [searchParams] = useSearchParams();
+  const messageLogRef = useRef(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedId = searchParams.get('conversation');
+  const loadedIdRef = useRef(null);
+  const [isLoadingConversation, setIsLoadingConversation] = useState(Boolean(requestedId));
   const [orbState, setOrbState] = useState('idle');
   const [speechText, setSpeechText] = useState("I'm AURA, here to help you think clearly and move fast.");
   const [toastMessage, setToastMessage] = useState('');
@@ -26,6 +31,10 @@ const Assistant = () => {
   const [isSending, setIsSending] = useState(false);
   const [messages, setMessages] = useState([]);
   const [activeAction, setActiveAction] = useState(null);
+  useEffect(() => {
+    const log = messageLogRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [messages.length]);
   const submittedTranscriptRef = useRef('');
   const sendMessageRef = useRef(null);
   const sendingRef = useRef(false);
@@ -68,48 +77,68 @@ const Assistant = () => {
   }, [isListening, orbState, supported]);
 
   useEffect(() => {
-    const requestedConversationId = searchParams.get('conversation');
-    if (!requestedConversationId) return;
+    const requestedConversationId = requestedId;
+    if (!requestedConversationId || loadedIdRef.current === requestedConversationId) return;
+    let cancelled = false;
+    setIsLoadingConversation(true);
+    setConversationId(null);
+    setActiveAction(null);
 
     const loadConversation = async () => {
       try {
         const { data } = await api.get(`/conversations/${requestedConversationId}`);
+        if (cancelled) return;
         const loadedMessages = data.conversation?.messages || [];
         setConversationId(requestedConversationId);
+        loadedIdRef.current = requestedConversationId;
         setMessages(loadedMessages);
         const lastAssistantMessage = [...loadedMessages].reverse().find((item) => item.role === 'assistant');
         if (lastAssistantMessage) setSpeechText(lastAssistantMessage.content);
       } catch (err) {
+        if (cancelled) return;
         setOrbState('error');
         setSpeechText(err.response?.data?.message || 'Unable to reopen this conversation.');
+      } finally {
+        if (!cancelled) setIsLoadingConversation(false);
       }
     };
 
     loadConversation();
-  }, [searchParams]);
+    return () => { cancelled = true; };
+  }, [requestedId]);
+
+  const conversationReady = !isLoadingConversation && (!requestedId || conversationId === requestedId);
+  const acceptConversation = (id) => {
+    if (!id) return;
+    loadedIdRef.current = id;
+    setConversationId(id);
+    setSearchParams({ conversation: id }, { replace: true });
+  };
 
   const sendMessageToAI = async (nextText, inputType = 'TEXT') => {
     const trimmed = String(nextText || '').trim();
-    if (!trimmed || sendingRef.current) {
+    if (!trimmed || sendingRef.current || !conversationReady) {
       return;
     }
 
     sendingRef.current = true;
     setIsSending(true);
     setOrbState('thinking');
+    stop();
+    setActiveAction(null);
     setSpeechText(trimmed);
     setMessages((previous) => [...previous, { role: 'user', content: trimmed }]);
 
     try {
-      const { data } = await api.post('/ai/chat', {
+      const data = await sendAssistantRequest(api, {
         message: trimmed,
         conversationId,
         inputType,
-      });
+      }, { onConversation: acceptConversation });
 
       const nextConversationId = data.conversationId || conversationId;
       if (nextConversationId) {
-        setConversationId(nextConversationId);
+        acceptConversation(nextConversationId);
       }
 
       setOrbState('speaking');
@@ -121,7 +150,7 @@ const Assistant = () => {
         speak(data.response);
       }
 
-      setToastMessage(data.action ? `Action completed: ${data.action.type || data.action}` : 'Response received');
+      setToastMessage(data.action ? 'Request completed' : 'Response received');
     } catch (err) {
       console.error('[AURA Assistant Chat Error]:', err);
       setOrbState('error');
@@ -175,6 +204,7 @@ const Assistant = () => {
   }, [orbState]);
 
   const handleToggleMic = () => {
+    if (isSending || !conversationReady) return;
     if (isSpeaking) {
       stop();
       setOrbState('idle');
@@ -207,23 +237,19 @@ const Assistant = () => {
   };
 
   const handleClear = () => {
+    if (isSending || isLoadingConversation) return;
     const clearConversation = async () => {
       stop();
       stopListening();
       resetTranscript();
-      if (conversationId) {
-        try {
-          await api.delete(`/conversations/${conversationId}`);
-        } catch (err) {
-          setToastMessage(err.response?.data?.message || 'Unable to clear conversation');
-          return;
-        }
-      }
+      loadedIdRef.current = null;
+      setSearchParams({}, { replace: true });
       setConversationId(null);
       setMessages([]);
+      setActiveAction(null);
       setOrbState('idle');
-      setSpeechText('Transcript and voice cache cleared. Ask me anything.');
-      setToastMessage('Session cleared');
+      setSpeechText('New conversation. Ask me anything.');
+      setToastMessage('Previous conversation saved in history');
     };
 
     clearConversation();
@@ -272,8 +298,8 @@ const Assistant = () => {
           <div className="assistant-orb"><VoiceOrb state={currentStateLabel} size="md" /></div>
 
         {messages.length > 0 && (
-          <div role="log" aria-label="Conversation messages" aria-live="polite" className="mt-4 w-full max-w-lg max-h-56 overflow-y-auto space-y-2 px-1">
-            {messages.slice(-6).map((message, index) => (
+          <div ref={messageLogRef} role="log" aria-label="Conversation messages" aria-live="polite" className="mt-4 w-full max-w-lg max-h-56 overflow-y-auto space-y-2 px-1">
+            {messages.map((message, index) => (
               <div
                 key={`${message.createdAt || 'message'}-${index}`}
                 className={`rounded-2xl px-4 py-2 text-sm whitespace-pre-wrap break-words leading-relaxed ${message.role === 'user' ? 'ml-4 bg-aura-lavender/40 text-aura-text-primary' : 'mr-4 glass-card text-aura-text-secondary border border-white/50'}`}
@@ -364,8 +390,11 @@ const Assistant = () => {
       )}
 
       <div className="w-full shrink-0 pb-1">
-        <ChatInput ref={chatInputRef} disabled={isSending} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
+        {isLoadingConversation && <p role="status" className="text-center text-sm">Loading conversation…</p>}
+        <ChatInput ref={chatInputRef} disabled={isSending || !conversationReady} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
         <VoiceControls
+          disabled={isSending || !conversationReady}
+          resetDisabled={isSending || isLoadingConversation}
           isListening={isListening}
           isSpeaking={isSpeaking}
           onToggleMic={handleToggleMic}
