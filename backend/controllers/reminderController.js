@@ -1,4 +1,5 @@
 const Reminder = require('../models/Reminder');
+const { validateReminderSchedule } = require('../services/reminderValidation');
 
 const normalizePriority = (priority) => {
   const score = String(priority || '').toUpperCase();
@@ -12,6 +13,7 @@ exports.createReminder = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Reminder title is required' });
     }
 
+    validateReminderSchedule({ date, time, enabled });
     const reminder = await Reminder.create({
       userId: req.user.id,
       title: String(title).trim(),
@@ -25,7 +27,7 @@ exports.createReminder = async (req, res) => {
     return res.status(201).json({ success: true, reminder });
   } catch (error) {
     console.error('[AURA Reminder Create Error]:', error);
-    return res.status(500).json({ success: false, message: 'Failed to create reminder' });
+    return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : 'Failed to create reminder' });
   }
 };
 
@@ -83,11 +85,12 @@ exports.updateReminder = async (req, res) => {
     if (enabled !== undefined) reminder.enabled = Boolean(enabled);
     if (completed !== undefined) reminder.completed = Boolean(completed);
 
+    validateReminderSchedule(reminder);
     await reminder.save();
     return res.status(200).json({ success: true, reminder });
   } catch (error) {
     console.error('[AURA Reminder Update Error]:', error);
-    return res.status(500).json({ success: false, message: 'Failed to update reminder' });
+    return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : 'Failed to update reminder' });
   }
 };
 

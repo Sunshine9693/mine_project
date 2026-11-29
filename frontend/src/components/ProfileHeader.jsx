@@ -10,6 +10,7 @@ const ProfileHeader = ({
   reducedMotion = false,
   accentColor = '#9B5DE5',
   onProfileClick,
+  onPremiumClick,
 }) => {
   const displayName = username || 'User';
   const greetingMessage = isBirthday ? 'Happy Birthday' : `Good ${timeOfDay}`;
@@ -52,6 +53,8 @@ const ProfileHeader = ({
         </button>
 
         <motion.button
+          type="button"
+          onClick={onPremiumClick}
           whileHover={reducedMotion ? undefined : { scale: 1.03, y: -1 }}
           whileTap={reducedMotion ? undefined : { scale: 0.97 }}
           className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold text-aura-deep-purple bg-gradient-to-r from-aura-lavender to-white border border-white/60 shadow-[0_4px_12px_rgba(120,80,160,0.05)] hover:shadow-md transition-all duration-300"

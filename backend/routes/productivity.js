@@ -2,8 +2,13 @@ const express = require('express');
 const router = express.Router();
 const { protect } = require('../middleware/authMiddleware');
 const { getDashboardSummary } = require('../services/productivityService');
+const { searchRecords } = require('../services/searchRecordsService');
 
 router.use(protect);
+router.get('/search', async (req, res, next) => {
+  try { return res.json({ success: true, results: await searchRecords(req.user.id, req.query.q) }); }
+  catch (error) { return next(error); }
+});
 
 router.get('/summary', async (req, res) => {
   try {

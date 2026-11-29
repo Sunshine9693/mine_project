@@ -57,7 +57,7 @@ const Sidebar = () => {
       {/* Brand Header */}
       <div className="flex items-center gap-3 mb-8 px-2">
         <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#9B5DE5] to-[#C58AF2] shadow-sm animate-breath" />
-        <span className="text-xl font-bold tracking-wider text-gradient-purple uppercase">Sunshine</span>
+        <span className="text-xl font-bold tracking-wider text-gradient-purple uppercase">AURA</span>
       </div>
 
       {/* Nav Menu */}
@@ -115,7 +115,7 @@ const Sidebar = () => {
         </button>
         <div className="mt-3 text-center">
           <span className="text-[10px] text-aura-text-muted font-medium tracking-widest uppercase">
-            Sunshine v1.0.0
+            AURA v1.0.0
           </span>
         </div>
       </div>

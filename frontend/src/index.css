@@ -4,6 +4,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* The mobile navigation occupies its own space instead of covering content. */
+.aura-main { height: calc(100dvh - 5rem - env(safe-area-inset-bottom)); min-height: 0; }
+.assistant-orb { transform: scale(.8); margin-block: -1rem; }
+@media (max-height: 740px) { .assistant-orb { display: none; } }
+@media (min-width: 1024px) { .aura-main { height: calc(100dvh - 4rem); } }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid #7040B8;
+  outline-offset: 3px;
+}
+
 @layer base {
   body {
     background-color: #F5F0FA;

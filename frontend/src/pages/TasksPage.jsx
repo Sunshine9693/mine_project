@@ -101,7 +101,7 @@ const TasksPage = () => {
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-2rem)] select-none max-w-5xl mx-auto w-full">
       <div className="flex items-center justify-between mb-6">
-        <button onClick={() => navigate('/dashboard')} className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm">
+        <button aria-label="Back to dashboard" onClick={() => navigate('/dashboard')} className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm">
           <ArrowLeft className="w-5 h-5" />
         </button>
         <h2 className="text-base font-semibold tracking-wide text-aura-text-primary">Tasks</h2>
@@ -116,11 +116,11 @@ const TasksPage = () => {
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search tasks"
+                aria-label="Search tasks" placeholder="Search tasks"
                 className="w-full rounded-full border border-white/60 bg-white/50 pl-9 pr-4 py-2.5 text-sm text-aura-text-primary outline-none"
               />
             </div>
-            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-full border border-white/60 bg-white/50 px-3 py-2.5 text-sm text-aura-text-primary outline-none">
+            <select aria-label="Task status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-full border border-white/60 bg-white/50 px-3 py-2.5 text-sm text-aura-text-primary outline-none">
               <option value="all">All</option>
               <option value="pending">Pending</option>
               <option value="completed">Completed</option>
@@ -136,7 +136,7 @@ const TasksPage = () => {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <button onClick={() => toggleComplete(task._id)} className={`rounded-full p-1 ${task.completed ? 'bg-emerald-500 text-white' : 'bg-white/60 text-aura-text-secondary'}`}>
+                        <button aria-label={task.completed ? "Mark task pending" : "Complete task"} onClick={() => toggleComplete(task._id)} className={`rounded-full p-1 ${task.completed ? 'bg-emerald-500 text-white' : 'bg-white/60 text-aura-text-secondary'}`}>
                           <CheckCircle2 className="w-4 h-4" />
                         </button>
                         <h3 className={`text-sm font-semibold ${task.completed ? 'line-through text-aura-text-muted' : 'text-aura-text-primary'}`}>{task.title}</h3>
@@ -170,17 +170,17 @@ const TasksPage = () => {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <input value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="Task title" className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
-            <textarea value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Description" rows={4} className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none resize-none" />
+            <input value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} aria-label="Task title" placeholder="Task title" className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
+            <textarea value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} aria-label="Description" placeholder="Description" rows={4} className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none resize-none" />
             <div className="grid grid-cols-2 gap-3">
-              <select value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none">
+              <select aria-label="Task priority" value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none">
                 <option value="LOW">Low</option>
                 <option value="MEDIUM">Medium</option>
                 <option value="HIGH">High</option>
               </select>
-              <input type="date" value={form.dueDate} onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
+              <input aria-label="Due date" type="date" value={form.dueDate} onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
             </div>
-            <input value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} placeholder="Category" className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
+            <input value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} aria-label="Category" placeholder="Category" className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
             <PrimaryButton type="submit" className="w-full justify-center py-3 text-sm">
               <Plus className="w-4 h-4" />
               {editingId ? 'Update task' : 'Save task'}

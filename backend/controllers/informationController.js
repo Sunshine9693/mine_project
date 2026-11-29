@@ -12,7 +12,7 @@ exports.calculate = (req, res, next) => {
     const result = calculate(expression);
     return res.json({ success: true, result });
   } catch (error) {
-    return next(error);
+    return next(Object.assign(error, { status: 400 }));
   }
 };
 

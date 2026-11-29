@@ -11,7 +11,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Assistant = lazy(() => import('./pages/Assistant'));
 const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
-const Placeholder = lazy(() => import('./pages/Placeholder'));
+const SearchPage = lazy(() => import('./pages/SearchPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
 const Conversations = lazy(() => import('./pages/Conversations'));
@@ -59,7 +59,7 @@ const LayoutWrapper = ({ children }) => {
       <Sidebar />
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col px-4 md:px-8 py-6 pb-24 lg:pb-6 overflow-y-auto max-h-screen lg:max-h-[calc(100vh-2rem)] glass-card lg:rounded-[30px] border-0 lg:border border-white/60 shadow-[0_15px_50px_rgba(120,80,160,0.04)] my-0 lg:my-4 mr-0 lg:mr-4">
+      <main className="aura-main min-w-0 flex-1 flex flex-col px-4 md:px-8 py-6 overflow-y-auto glass-card lg:rounded-[30px] border-0 lg:border border-white/60 shadow-[0_15px_50px_rgba(120,80,160,0.04)] my-0 lg:my-4 mr-0 lg:mr-4">
         {children}
       </main>
 
@@ -100,7 +100,7 @@ const AppRoutes = () => {
           <Route path="/notes" element={<ProtectedRoute><NotesPage /></ProtectedRoute>} />
           <Route path="/tasks" element={<ProtectedRoute><TasksPage /></ProtectedRoute>} />
           <Route path="/utilities" element={<ProtectedRoute><UtilitiesPage /></ProtectedRoute>} />
-          <Route path="/search" element={<ProtectedRoute><Placeholder /></ProtectedRoute>} />
+          <Route path="/search" element={<ProtectedRoute><SearchPage /></ProtectedRoute>} />
           <Route path="/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
           <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
 

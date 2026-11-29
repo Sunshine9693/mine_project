@@ -10,12 +10,15 @@ import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import ChatInput from '../components/ChatInput';
 import InformationResult from '../components/InformationResult';
+import { useAuth } from '../context/AuthContext';
 
 const Assistant = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const chatInputRef = useRef(null);
   const [searchParams] = useSearchParams();
   const [orbState, setOrbState] = useState('idle');
-  const [speechText, setSpeechText] = useState("I'm Sunshine, here to help you think clearly and move fast.");
+  const [speechText, setSpeechText] = useState("I'm AURA, here to help you think clearly and move fast.");
   const [toastMessage, setToastMessage] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -36,7 +39,7 @@ const Assistant = () => {
     startListening,
     stopListening,
     resetTranscript,
-  } = useSpeechRecognition({ lang: 'en-US', continuous: false });
+  } = useSpeechRecognition({ lang: user?.assistantSettings?.recognitionLanguage || 'en-US', continuous: false });
 
   const {
     voices,
@@ -53,7 +56,7 @@ const Assistant = () => {
     setAutoSpeak,
     speak,
     stop,
-  } = useTextToSpeech();
+  } = useTextToSpeech({ userId: user?._id, settings: user?.assistantSettings });
 
   const currentStateLabel = useMemo(() => {
     if (!supported) return 'unsupported';
@@ -199,7 +202,8 @@ const Assistant = () => {
   };
 
   const handleToggleChat = () => {
-    setToastMessage('Text interface is enabled on the Dashboard!');
+    chatInputRef.current?.focus();
+    chatInputRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
 
   const handleClear = () => {
@@ -226,19 +230,20 @@ const Assistant = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col justify-between items-center min-h-[calc(100vh-2rem)] py-4 select-none max-w-2xl mx-auto w-full">
+    <div className="assistant-page flex-1 flex flex-col items-center gap-4 min-h-0 py-2 max-w-2xl mx-auto w-full">
       <div className="w-full flex items-center justify-between px-2">
         <motion.button
           whileHover={{ scale: 1.05, x: -2 }}
           whileTap={{ scale: 0.95 }}
           onClick={() => navigate('/dashboard')}
+          aria-label="Back to dashboard"
           className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm focus:outline-none"
         >
           <ArrowLeft className="w-5 h-5" />
         </motion.button>
 
         <h2 className="text-base font-semibold tracking-wide text-aura-text-primary">
-          Sunshine
+          AURA
         </h2>
 
         <div className="flex items-center gap-2">
@@ -263,15 +268,15 @@ const Assistant = () => {
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col items-center justify-center my-6 w-full px-6">
-          <VoiceOrb state={currentStateLabel} size="lg" />
+      <div className="flex-1 flex flex-col items-center justify-center w-full px-1 min-h-0">
+          <div className="assistant-orb"><VoiceOrb state={currentStateLabel} size="md" /></div>
 
         {messages.length > 0 && (
-          <div className="mt-6 w-full max-w-lg max-h-40 overflow-y-auto space-y-2 px-1">
+          <div role="log" aria-label="Conversation messages" aria-live="polite" className="mt-4 w-full max-w-lg max-h-56 overflow-y-auto space-y-2 px-1">
             {messages.slice(-6).map((message, index) => (
               <div
                 key={`${message.createdAt || 'message'}-${index}`}
-                className={`rounded-2xl px-4 py-2 text-xs leading-relaxed ${message.role === 'user' ? 'ml-8 bg-aura-lavender/40 text-aura-text-primary' : 'mr-8 glass-card text-aura-text-secondary border border-white/50'}`}
+                className={`rounded-2xl px-4 py-2 text-sm whitespace-pre-wrap break-words leading-relaxed ${message.role === 'user' ? 'ml-4 bg-aura-lavender/40 text-aura-text-primary' : 'mr-4 glass-card text-aura-text-secondary border border-white/50'}`}
               >
                 {message.content}
               </div>
@@ -279,7 +284,7 @@ const Assistant = () => {
           </div>
         )}
 
-        <div className="mt-12 w-full max-w-lg min-h-[120px] flex items-center justify-center">
+        {(!messages.length || isListening || isSending || orbState === 'error') && <div role="status" className="mt-4 w-full max-w-lg flex items-center justify-center">
           <AnimatePresence mode="wait">
             <motion.div
               key={speechText}
@@ -292,7 +297,7 @@ const Assistant = () => {
               {speechText}
             </motion.div>
           </AnimatePresence>
-        </div>
+        </div>}
         {activeAction && <div className="mt-4 w-full max-w-lg"><InformationResult action={activeAction} /></div>}
       </div>
 
@@ -308,6 +313,7 @@ const Assistant = () => {
                 Voice
               </label>
               <select
+                aria-label="Speech voice"
                 value={selectedVoice?.name || ''}
                 onChange={(event) => setVoice(event.target.value)}
                 className="w-full rounded-2xl border border-white/60 bg-white/45 px-3 py-2.5 text-sm text-aura-text-primary outline-none"
@@ -357,8 +363,8 @@ const Assistant = () => {
         </div>
       )}
 
-      <div className="w-full pb-4">
-        <ChatInput onSend={sendMessageToAI} onMicClick={handleToggleMic} />
+      <div className="w-full shrink-0 pb-1">
+        <ChatInput ref={chatInputRef} disabled={isSending} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
         <VoiceControls
           isListening={isListening}
           isSpeaking={isSpeaking}

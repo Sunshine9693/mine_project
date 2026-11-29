@@ -10,7 +10,7 @@ import Toast from "../components/Toast";
 
 const Login = () => {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, resetPassword } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -65,7 +65,7 @@ const Login = () => {
             <h1 className="text-2xl font-light tracking-tight text-aura-text-primary text-center">
               Welcome to{" "}
               <span className="font-semibold text-gradient-purple uppercase tracking-wider">
-                Sunshine
+                AURA
               </span>
             </h1>
             <p className="text-xs text-aura-text-muted mt-1 text-center font-light">
@@ -77,7 +77,7 @@ const Login = () => {
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Email Field */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-aura-text-secondary tracking-wide uppercase px-1">
+              <label htmlFor="login-email" className="text-xs font-semibold text-aura-text-secondary tracking-wide uppercase px-1">
                 Email
               </label>
               <div className="relative">
@@ -87,6 +87,7 @@ const Login = () => {
 
                 <input
                   type="email"
+                  id="login-email" autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
@@ -104,7 +105,8 @@ const Login = () => {
 
               <input
                 type={showPassword ? "text" : "password"}
-                value={password}
+                id="login-password" autoComplete="current-password" aria-label="Password"
+                  value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 className="w-full pl-12 pr-12 py-3.5 rounded-2xl outline-none glass-input text-sm text-aura-text-primary placeholder-aura-text-muted focus:border-aura-soft-purple focus:ring-1 focus:ring-aura-soft-purple/30 transition-all"
@@ -137,6 +139,14 @@ const Login = () => {
               </PrimaryButton>
             </div>
           </form>
+
+          <button type="button" disabled={loading} onClick={async () => {
+            if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { showToast('Enter your email address first.', 'error'); return; }
+            setLoading(true);
+            const result = await resetPassword(email);
+            setLoading(false);
+            showToast(result.success ? 'If an account exists, a password reset email has been sent.' : result.error, result.success ? 'success' : 'error');
+          }} className="mt-4 text-sm font-semibold text-aura-primary-purple">Forgot password?</button>
 
           {/* Footer Navigation */}
           <div className="mt-8 text-center text-xs">

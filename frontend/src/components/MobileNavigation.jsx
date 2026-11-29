@@ -12,7 +12,7 @@ const MobileNavigation = () => {
   ];
 
   return (
-    <nav className="lg:hidden fixed bottom-0 left-0 right-0 h-20 bg-white/70 backdrop-blur-glass border-t border-white/60 flex items-center justify-around px-4 pb-2 z-50 shadow-[0_-5px_25px_rgba(120,80,160,0.05)] rounded-t-[24px]">
+    <nav aria-label="Main navigation" style={{ height: 'calc(5rem + env(safe-area-inset-bottom))', paddingBottom: 'env(safe-area-inset-bottom)' }} className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/70 backdrop-blur-glass border-t border-white/60 flex items-center justify-around px-4 z-50 shadow-[0_-5px_25px_rgba(120,80,160,0.05)] rounded-t-[24px]">
       {menuTabs(tabs)}
     </nav>
   );

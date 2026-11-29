@@ -10,7 +10,6 @@ dns.setServers(['8.8.8.8', '1.1.1.1']);
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
 const mongoose = require('mongoose');
 const path = require('path');
@@ -97,7 +96,6 @@ mongoose
 
 app.use(helmet());
 
-app.use(cookieParser());
 
 
 // ============================================================
@@ -210,6 +208,8 @@ const aiLimiter = rateLimit({
 // Apply authentication rate limiting
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/migrate', authLimiter);
+app.use('/api/auth/registration-check', authLimiter);
 
 
 // Apply AI rate limiting
@@ -328,6 +328,7 @@ app.use(
 // ============================================================
 // PRODUCTIVITY / DASHBOARD ROUTES
 // ============================================================
+app.use('/api/records', productivityRoutes);
 
 app.use(
   '/api/dashboard',

@@ -101,7 +101,7 @@ const NotesPage = () => {
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-2rem)] select-none max-w-5xl mx-auto w-full">
       <div className="flex items-center justify-between mb-6">
-        <button onClick={() => navigate('/dashboard')} className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm">
+        <button aria-label="Back to dashboard" onClick={() => navigate('/dashboard')} className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm">
           <ArrowLeft className="w-5 h-5" />
         </button>
         <h2 className="text-base font-semibold tracking-wide text-aura-text-primary">Notes</h2>
@@ -116,7 +116,7 @@ const NotesPage = () => {
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search notes"
+                aria-label="Search notes" placeholder="Search notes"
                 className="w-full rounded-full border border-white/60 bg-white/50 pl-9 pr-4 py-2.5 text-sm text-aura-text-primary outline-none"
               />
             </div>
@@ -154,7 +154,7 @@ const NotesPage = () => {
               ))}
             </div>
           ) : (
-            <div className="py-8 text-center text-sm text-aura-text-muted">No notes yet.</div>
+            <div className="py-8 text-center text-sm text-aura-text-muted">{search.trim() ? 'No matching notes. Try another search.' : 'No notes yet.'}</div>
           )}
         </GlassCard>
 
@@ -172,20 +172,20 @@ const NotesPage = () => {
             <input
               value={form.title}
               onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
-              placeholder="Note title"
+              aria-label="Note title" placeholder="Note title"
               className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none"
             />
             <textarea
               value={form.content}
               onChange={(event) => setForm((current) => ({ ...current, content: event.target.value }))}
-              placeholder="Write your note..."
+              aria-label="Write your note..." placeholder="Write your note..."
               rows={6}
               className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none resize-none"
             />
             <input
               value={form.tags}
               onChange={(event) => setForm((current) => ({ ...current, tags: event.target.value }))}
-              placeholder="Tags (comma separated)"
+              aria-label="Tags (comma separated)" placeholder="Tags (comma separated)"
               className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none"
             />
             <label className="flex items-center gap-2 text-sm text-aura-text-secondary">
