@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import GlassCard from '../components/GlassCard';
 import api from '../services/api';
+import { getBrowserWeather } from '../services/weatherClient';
 
 const utilityDefinitions = [
   {
@@ -253,6 +254,7 @@ const UtilitiesPage = () => {
   };
 
   const handleWeather = async () => {
+    setWeatherResult(null);
     const city = String(weatherCity || '').trim();
     if (!city) {
       updateStatus('weather', { error: 'Please enter a city name.' });
@@ -262,8 +264,15 @@ const UtilitiesPage = () => {
     updateStatus('weather', { loading: true, error: '' });
 
     try {
-      const { data } = await api.get('/utilities/weather', { params: { city } });
-      setWeatherResult(data.weather);
+      let weather;
+      try {
+        const { data } = await api.get('/utilities/weather', { params: { city } });
+        weather = data.weather;
+      } catch (error) {
+        if (![429, 502, 503, 504].includes(error.response?.status)) throw error;
+        weather = await getBrowserWeather(city);
+      }
+      setWeatherResult(weather);
       updateStatus('weather', { loading: false, error: '' });
     } catch (error) {
       updateStatus('weather', { loading: false, error: makeErrorMessage(error) });
