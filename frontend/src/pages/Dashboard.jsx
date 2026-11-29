@@ -21,6 +21,7 @@ import QuickActionCard from '../components/QuickActionCard';
 import ChatInput from '../components/ChatInput';
 import Toast from '../components/Toast';
 import api from '../services/api';
+import { sendAssistantRequest } from '../services/assistantClient';
 import { useAuth } from '../context/AuthContext';
 
 const getTimeOfDayForTimezone = (timezone, now = new Date()) => {
@@ -75,6 +76,7 @@ const Dashboard = () => {
   const [toastMessage, setToastMessage] = useState('');
   const [toastType, setToastType] = useState('info');
   const [conversationId, setConversationId] = useState(null);
+  const [isSending, setIsSending] = useState(false);
   const [summary, setSummary] = useState({ notes: { total: 0, pinned: 0, recent: [] }, tasks: { total: 0, completed: 0, pending: 0, highPriority: 0 }, reminders: { today: 0, upcoming: 0, completed: 0 } });
   const sendingRef = React.useRef(false);
   const [currentTimeOfDay, setCurrentTimeOfDay] = useState(() =>
@@ -152,11 +154,12 @@ const Dashboard = () => {
     if (!trimmed || sendingRef.current) return;
 
     sendingRef.current = true;
+    setIsSending(true);
     try {
-      const { data } = await api.post('/ai/chat', {
+      const data = await sendAssistantRequest(api, {
         message: trimmed,
         conversationId,
-      });
+      }, { onConversation: setConversationId });
 
       if (data.conversationId) {
         setConversationId(data.conversationId);
@@ -168,6 +171,7 @@ const Dashboard = () => {
       showToast(error.response?.data?.message || 'AURA could not process that request. Please try again.', 'error');
     } finally {
       sendingRef.current = false;
+      setIsSending(false);
     }
   };
 
@@ -295,7 +299,9 @@ const Dashboard = () => {
 
       {/* Floating Bottom Chat Input */}
       <div className="sticky bottom-0 bg-gradient-to-t from-[#F5F0FA] via-[#F5F0FA]/95 to-transparent pt-6 pb-2 w-full max-w-4xl mx-auto">
+        {isSending && <p role="status" className="mb-2 text-center text-sm text-aura-text-secondary">AURA is working on your request…</p>}
         <ChatInput 
+          disabled={isSending}
           onSend={handleChatSend} 
           onMicClick={() => navigate('/assistant')} 
         />
