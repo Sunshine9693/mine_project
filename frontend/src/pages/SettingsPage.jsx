@@ -34,7 +34,9 @@ const defaultProfile = (user = {}) => ({
     autoSpeak: Boolean(user.assistantSettings?.autoSpeak),
     assistantName: user.assistantSettings?.assistantName || 'AURA',
     responseStyle: user.assistantSettings?.responseStyle || 'friendly',
-    recognitionLanguage: user.assistantSettings?.recognitionLanguage || 'en-US',
+    recognitionLanguage: !user.assistantSettings?.recognitionLanguage || user.assistantSettings.recognitionLanguage === 'en-US'
+      ? 'auto'
+      : user.assistantSettings.recognitionLanguage,
   },
 });
 
@@ -387,6 +389,7 @@ const SettingsPage = () => {
                     <input
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition"
                       value={form.assistantSettings.recognitionLanguage}
+                      placeholder="auto"
                       onChange={(e) => updateAssistant('recognitionLanguage', e.target.value)}
                     />
                   </label>

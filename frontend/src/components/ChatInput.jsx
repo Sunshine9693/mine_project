@@ -2,7 +2,7 @@ import React, { useState, forwardRef } from 'react';
 import { Mic, Send } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-const ChatInput = forwardRef(({ onSend, onMicClick, disabled = false, placeholder = "Ask Anything..." }, ref) => {
+const ChatInput = forwardRef(({ onSend, onMicClick, disabled = false, micDisabled = false, placeholder = "Ask Anything..." }, ref) => {
   const [value, setValue] = useState('');
 
   const handleSubmit = (e) => {
@@ -34,7 +34,7 @@ const ChatInput = forwardRef(({ onSend, onMicClick, disabled = false, placeholde
         type="button"
         onClick={onMicClick}
         aria-label="Start voice input"
-        disabled={disabled}
+        disabled={disabled || micDisabled}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         className="p-2.5 rounded-full text-aura-text-secondary hover:text-aura-primary-purple hover:bg-aura-lavender/35 transition-colors focus:outline-none flex items-center justify-center"

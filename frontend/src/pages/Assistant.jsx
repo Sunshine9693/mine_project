@@ -6,10 +6,11 @@ import VoiceOrb from '../components/VoiceOrb';
 import VoiceControls from '../components/VoiceControls';
 import Toast from '../components/Toast';
 import api from '../services/api';
-import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
+import { useVoiceRecording } from '../hooks/useVoiceRecording';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import ChatInput from '../components/ChatInput';
 import InformationResult from '../components/InformationResult';
+import OnlineReplyAudio from '../components/OnlineReplyAudio';
 import { useAuth } from '../context/AuthContext';
 import { sendAssistantRequest } from '../services/assistantClient';
 
@@ -35,20 +36,14 @@ const Assistant = () => {
     const log = messageLogRef.current;
     if (log) log.scrollTop = log.scrollHeight;
   }, [messages.length]);
-  const submittedTranscriptRef = useRef('');
-  const sendMessageRef = useRef(null);
   const sendingRef = useRef(false);
-
-  const {
-    finalTranscript,
-    interimTranscript,
-    isListening,
-    error,
-    supported,
-    startListening,
-    stopListening,
-    resetTranscript,
-  } = useSpeechRecognition({ lang: user?.assistantSettings?.recognitionLanguage || 'en-US', continuous: false });
+  const [voiceDraft, setVoiceDraft] = useState('');
+  const { supported, phase, error: recordingError, start, finish, cancel } = useVoiceRecording({
+    onTranscript: setVoiceDraft,
+    language: user?.assistantSettings?.recognitionLanguage,
+  });
+  const isListening = phase === 'recording';
+  const voiceBusy = phase !== 'idle';
 
   const {
     voices,
@@ -62,24 +57,25 @@ const Assistant = () => {
     setVolume,
     autoSpeak,
     isSpeaking,
+    playbackError,
     setAutoSpeak,
     speak,
     stop,
   } = useTextToSpeech({ userId: user?._id, settings: user?.assistantSettings });
 
   const currentStateLabel = useMemo(() => {
-    if (!supported) return 'unsupported';
     if (isListening) return 'listening';
-    if (orbState === 'thinking') return 'thinking';
-    if (orbState === 'speaking') return 'speaking';
-    if (orbState === 'error') return 'error';
-    return 'idle';
-  }, [isListening, orbState, supported]);
+    if (isSpeaking) return 'speaking';
+    if (voiceBusy || isSending) return 'thinking';
+    return orbState;
+  }, [isListening, isSpeaking, voiceBusy, isSending, orbState]);
 
   useEffect(() => {
     const requestedConversationId = requestedId;
     if (!requestedConversationId || loadedIdRef.current === requestedConversationId) return;
     let cancelled = false;
+    cancel();
+    setVoiceDraft('');
     setIsLoadingConversation(true);
     setConversationId(null);
     setActiveAction(null);
@@ -105,7 +101,7 @@ const Assistant = () => {
 
     loadConversation();
     return () => { cancelled = true; };
-  }, [requestedId]);
+  }, [requestedId, cancel]);
 
   const conversationReady = !isLoadingConversation && (!requestedId || conversationId === requestedId);
   const acceptConversation = (id) => {
@@ -117,7 +113,7 @@ const Assistant = () => {
 
   const sendMessageToAI = async (nextText, inputType = 'TEXT') => {
     const trimmed = String(nextText || '').trim();
-    if (!trimmed || sendingRef.current || !conversationReady) {
+    if (!trimmed || sendingRef.current || !conversationReady || voiceBusy) {
       return;
     }
 
@@ -141,7 +137,7 @@ const Assistant = () => {
         acceptConversation(nextConversationId);
       }
 
-      setOrbState('speaking');
+      setOrbState('idle');
       setSpeechText(data.response || 'I am here to help.');
       setActiveAction(data.action || null);
       setMessages((previous) => [...previous, { role: 'assistant', content: data.response || 'I am here to help.' }]);
@@ -151,84 +147,36 @@ const Assistant = () => {
       }
 
       setToastMessage(data.action ? 'Request completed' : 'Response received');
+      return true;
     } catch (err) {
       console.error('[AURA Assistant Chat Error]:', err);
       setOrbState('error');
       setSpeechText(err.response?.data?.message || 'AURA could not process that request. Please try again.');
       setToastMessage('AI request failed');
+      setMessages((previous) => previous.slice(0, -1));
+      return false;
     } finally {
       sendingRef.current = false;
       setIsSending(false);
-      resetTranscript();
     }
   };
 
-  sendMessageRef.current = sendMessageToAI;
-
-  useEffect(() => {
-    if (!supported) {
-      setOrbState('error');
-      setSpeechText('Voice recognition is not supported in this browser. You can still type your message.');
-      return;
-    }
-
-    if (isListening) {
-      setOrbState('listening');
-      setSpeechText(interimTranscript || finalTranscript || 'I\'m listening. Say something...');
-      return;
-    }
-
-    const text = finalTranscript.trim();
-    if (text && submittedTranscriptRef.current !== text && !isSending) {
-      submittedTranscriptRef.current = text;
-      sendMessageRef.current?.(text, 'VOICE');
-      return;
-    }
-
-    if (error) {
-      setOrbState('error');
-      setSpeechText(error);
-    }
-  }, [finalTranscript, interimTranscript, isListening, error, supported, isSending]);
-
-  useEffect(() => {
-    if (orbState === 'speaking') {
-      const speakingTimer = setTimeout(() => {
-        setOrbState('idle');
-      }, 4000);
-
-      return () => clearTimeout(speakingTimer);
-    }
-
-    return undefined;
-  }, [orbState]);
-
   const handleToggleMic = () => {
     if (isSending || !conversationReady) return;
-    if (isSpeaking) {
-      stop();
-      setOrbState('idle');
-      setSpeechText('Speech stopped. Ask me anything.');
-      return;
-    }
-
-    if (!supported) {
-      setOrbState('error');
-      setSpeechText('Voice recognition is not supported in this browser. You can still type your message.');
-      return;
-    }
-
     if (isListening) {
-      stopListening();
-      setOrbState('idle');
+      finish();
       return;
     }
+    if (phase !== 'idle') return;
+    stop();
+    setVoiceDraft('');
+    start();
+  };
 
-    setSpeechText('I\'m listening. Say something...');
-    setOrbState('listening');
-    resetTranscript();
-    submittedTranscriptRef.current = '';
-    startListening();
+  const latestReply = messages.findLast((message) => message.role === 'assistant')?.content;
+  const playLatestReply = () => {
+    if (isSpeaking) stop();
+    else speak(latestReply);
   };
 
   const handleToggleChat = () => {
@@ -240,8 +188,8 @@ const Assistant = () => {
     if (isSending || isLoadingConversation) return;
     const clearConversation = async () => {
       stop();
-      stopListening();
-      resetTranscript();
+      cancel();
+      setVoiceDraft('');
       loadedIdRef.current = null;
       setSearchParams({}, { replace: true });
       setConversationId(null);
@@ -276,7 +224,7 @@ const Assistant = () => {
           <motion.button
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
-            onClick={() => setSoundEnabled(!soundEnabled)}
+            onClick={() => { if (soundEnabled) stop(); setSoundEnabled(!soundEnabled); }}
               aria-label={soundEnabled ? 'Mute AURA' : 'Unmute AURA'}
             className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm focus:outline-none"
           >
@@ -310,7 +258,7 @@ const Assistant = () => {
           </div>
         )}
 
-        {(!messages.length || isListening || isSending || orbState === 'error') && <div role="status" className="mt-4 w-full max-w-lg flex items-center justify-center">
+        {(!messages.length || isSending || orbState === 'error') && <div role="status" className="mt-4 w-full max-w-lg flex items-center justify-center">
           <AnimatePresence mode="wait">
             <motion.div
               key={speechText}
@@ -344,6 +292,7 @@ const Assistant = () => {
                 onChange={(event) => setVoice(event.target.value)}
                 className="w-full rounded-2xl border border-white/60 bg-white/45 px-3 py-2.5 text-sm text-aura-text-primary outline-none"
               >
+                <option value="">Automatic (match reply language)</option>
                 {voices.map((voice) => (
                   <option key={voice.name} value={voice.name}>
                     {voice.name}
@@ -383,20 +332,33 @@ const Assistant = () => {
         </div>
       )}
 
-      {error && supported && (
-        <div className="mb-4 w-full max-w-lg rounded-[24px] border border-red-200 bg-red-50/80 px-4 py-3 text-center text-xs text-red-600">
-          {error}
-        </div>
-      )}
+      {recordingError && <p role="alert" className="text-sm text-red-700">{recordingError}</p>}
+      {playbackError && <p role="alert" className="text-sm text-red-700">{playbackError}</p>}
 
       <div className="w-full shrink-0 pb-1">
         {isLoadingConversation && <p role="status" className="text-center text-sm">Loading conversation…</p>}
-        <ChatInput ref={chatInputRef} disabled={isSending || !conversationReady} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
+        {voiceBusy && <div className="flex items-center justify-center gap-3 text-sm">
+          <p role="status">{phase === 'requesting' ? 'Waiting for microphone access…' : isListening ? 'Recording. Tap the mic again to finish.' : 'Transcribing recording…'}</p>
+          <button type="button" onClick={cancel} className="underline">Cancel recording</button>
+        </div>}
+        {voiceDraft && !voiceBusy && <form className="mb-3 space-y-2 rounded-2xl glass-card p-3" onSubmit={async (event) => {
+          event.preventDefault();
+          if (await sendMessageToAI(voiceDraft, 'VOICE')) setVoiceDraft('');
+        }}>
+          <label className="block text-sm">Review voice message
+            <textarea className="mt-1 w-full rounded-xl bg-white/70 p-2" value={voiceDraft} onChange={(event) => setVoiceDraft(event.target.value)} disabled={isSending} maxLength={8000} />
+          </label>
+          <button type="submit" className="btn-gradient-purple rounded-xl px-3 py-2 text-sm text-white" disabled={isSending || !voiceDraft.trim() || !conversationReady}>Send voice message</button>
+          <button type="button" className="ml-3 text-sm underline" disabled={isSending} onClick={() => setVoiceDraft('')}>Discard</button>
+        </form>}
+        {latestReply && <div className="mb-2 text-center"><button type="button" className="text-sm underline" disabled={!soundEnabled || voiceBusy || isSending} onClick={playLatestReply}>{isSpeaking ? 'Stop reading' : 'Read latest reply aloud'}</button></div>}
+        {playbackError && latestReply && soundEnabled && !voiceBusy && !isSending && <OnlineReplyAudio key={latestReply} reply={latestReply} rate={rate} volume={volume} />}
+        {supported && !voiceBusy && !voiceDraft && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Tap the mic to record up to 30 seconds. OpenRouter transcribes the recording after you finish.</p>}
+        <ChatInput ref={chatInputRef} disabled={isSending || voiceBusy || !conversationReady} micDisabled={!supported} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
         <VoiceControls
-          disabled={isSending || !conversationReady}
+          disabled={isSending || !conversationReady || !supported || (voiceBusy && !isListening)}
           resetDisabled={isSending || isLoadingConversation}
           isListening={isListening}
-          isSpeaking={isSpeaking}
           onToggleMic={handleToggleMic}
           onToggleChat={handleToggleChat}
           onClear={handleClear}
