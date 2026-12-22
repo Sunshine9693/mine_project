@@ -28,7 +28,7 @@ const VoiceControls = ({ isListening, onToggleMic, onToggleChat, onClear, disabl
           whileTap={{ scale: 0.92 }}
           onClick={onToggleMic}
           disabled={disabled}
-          aria-label={isListening ? 'Finish recording' : 'Start recording'}
+          aria-label={isListening ? 'Stop microphone' : 'Start recording'}
           className={`p-5 rounded-full flex items-center justify-center transition-all duration-300 shadow-glass-button focus:outline-none ${
             isListening
               ? 'btn-gradient-purple text-white'
