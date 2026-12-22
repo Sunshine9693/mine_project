@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Mail, Lock, LogIn, Eye, EyeOff } from "lucide-react";
 import { motion } from "framer-motion";
@@ -9,7 +9,6 @@ import PrimaryButton from "../components/PrimaryButton";
 import Toast from "../components/Toast";
 
 const Login = () => {
-  const navigate = useNavigate();
   const { login, resetPassword } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,12 +33,7 @@ const Login = () => {
     const result = await login(email, password);
     setLoading(false);
 
-    if (result.success) {
-      showToast("Successfully logged in!", "success");
-      setTimeout(() => {
-        navigate("/dashboard");
-      }, 1000);
-    } else {
+    if (!result.success) {
       showToast(result.error, "error");
     }
   };

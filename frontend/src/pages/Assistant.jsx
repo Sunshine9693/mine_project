@@ -10,7 +10,7 @@ import { useVoiceRecording } from '../hooks/useVoiceRecording';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import ChatInput from '../components/ChatInput';
 import InformationResult from '../components/InformationResult';
-import OnlineReplyAudio from '../components/OnlineReplyAudio';
+import LocalReplyAudio from '../components/LocalReplyAudio';
 import { useAuth } from '../context/AuthContext';
 import { sendAssistantRequest } from '../services/assistantClient';
 
@@ -38,7 +38,7 @@ const Assistant = () => {
   }, [messages.length]);
   const sendingRef = useRef(false);
   const [voiceDraft, setVoiceDraft] = useState('');
-  const { supported, phase, error: recordingError, start, finish, cancel } = useVoiceRecording({
+  const { supported, phase, error: recordingError, progress, start, finish, cancel } = useVoiceRecording({
     onTranscript: setVoiceDraft,
     language: user?.assistantSettings?.recognitionLanguage,
   });
@@ -338,7 +338,8 @@ const Assistant = () => {
       <div className="w-full shrink-0 pb-1">
         {isLoadingConversation && <p role="status" className="text-center text-sm">Loading conversation…</p>}
         {voiceBusy && <div className="flex items-center justify-center gap-3 text-sm">
-          <p role="status">{phase === 'requesting' ? 'Waiting for microphone access…' : isListening ? 'Recording. Tap the mic again to finish.' : 'Transcribing recording…'}</p>
+          <p role="status">{phase === 'requesting' ? 'Waiting for microphone access…' : isListening ? 'Recording. Tap the mic again to finish.' : 'Transcribing recording… The first use may take longer.'}</p>
+          {phase === 'transcribing' && progress !== null && progress < 100 && <span className="text-xs">Downloading model… {progress}%</span>}
           <button type="button" onClick={cancel} className="underline">Cancel recording</button>
         </div>}
         {voiceDraft && !voiceBusy && <form className="mb-3 space-y-2 rounded-2xl glass-card p-3" onSubmit={async (event) => {
@@ -352,8 +353,8 @@ const Assistant = () => {
           <button type="button" className="ml-3 text-sm underline" disabled={isSending} onClick={() => setVoiceDraft('')}>Discard</button>
         </form>}
         {latestReply && <div className="mb-2 text-center"><button type="button" className="text-sm underline" disabled={!soundEnabled || voiceBusy || isSending} onClick={playLatestReply}>{isSpeaking ? 'Stop reading' : 'Read latest reply aloud'}</button></div>}
-        {playbackError && latestReply && soundEnabled && !voiceBusy && !isSending && <OnlineReplyAudio key={latestReply} reply={latestReply} rate={rate} volume={volume} />}
-        {supported && !voiceBusy && !voiceDraft && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Tap the mic to record up to 30 seconds. OpenRouter transcribes the recording after you finish.</p>}
+        {playbackError && latestReply && soundEnabled && !voiceBusy && !isSending && <LocalReplyAudio key={latestReply} reply={latestReply} rate={rate} volume={volume} />}
+        {supported && !voiceBusy && !voiceDraft && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Tap the mic to record up to 30 seconds. The first use downloads a transcription model.</p>}
         <ChatInput ref={chatInputRef} disabled={isSending || voiceBusy || !conversationReady} micDisabled={!supported} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
         <VoiceControls
           disabled={isSending || !conversationReady || !supported || (voiceBusy && !isListening)}
