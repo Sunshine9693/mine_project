@@ -3,7 +3,7 @@ import { transcribeRecording } from '../services/localVoice';
 
 const MAX_RECORDING_MS = 30000;
 const PAUSE_AFTER_SPEECH_MS = 1900;
-const SPEECH_LEVEL = 0.012;
+const SPEECH_LEVEL = 0.006;
 const FORMATS = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
 const release = (session) => {
@@ -30,8 +30,6 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
   callback.current = onTranscript;
   const [phase, setPhase] = useState('idle');
   const [error, setError] = useState('');
-  const [progress, setProgress] = useState(null);
-  const [hasSignal, setHasSignal] = useState(false);
   const supported = Boolean(globalThis.isSecureContext && globalThis.navigator?.mediaDevices?.getUserMedia
     && globalThis.MediaRecorder && globalThis.OfflineAudioContext && globalThis.Worker);
 
@@ -50,8 +48,6 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     cancelSession();
     setPhase('idle');
     setError('');
-    setProgress(null);
-    setHasSignal(false);
   }, [cancelSession]);
 
   const finish = () => {
@@ -79,7 +75,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
         const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
         if (rms >= SPEECH_LEVEL) {
           lastSound = performance.now();
-          if (++audibleFrames === 3) setHasSignal(true);
+          audibleFrames++;
         } else if (audibleFrames >= 3 && performance.now() - lastSound >= PAUSE_AFTER_SPEECH_MS) {
           finish();
         }
@@ -94,8 +90,6 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     const session = { request: new AbortController() };
     active.current = session;
     setError('');
-    setProgress(null);
-    setHasSignal(false);
     setPhase('requesting');
     try {
       try {
@@ -134,7 +128,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
             setError('No audio was recorded. Please try again.');
             return;
           }
-          const text = await transcribeRecording(audio, language, session.request.signal, setProgress);
+          const text = await transcribeRecording(audio, language, session.request.signal);
           if (active.current !== session) return;
           if (text) callback.current(text);
           else setError('No speech was detected. Speak clearly and try again.');
@@ -160,5 +154,5 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     }
   };
 
-  return { supported, phase, error, progress, hasSignal, start, finish, cancel };
+  return { supported, phase, error, start, cancel };
 };

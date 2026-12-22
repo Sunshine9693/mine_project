@@ -28,13 +28,13 @@ const VoiceControls = ({ isListening, onToggleMic, onToggleChat, onClear, disabl
           whileTap={{ scale: 0.92 }}
           onClick={onToggleMic}
           disabled={disabled}
-          aria-label={isListening ? 'Stop microphone' : 'Start recording'}
+          aria-label={isListening ? 'Cancel voice input' : 'Talk to AURA'}
           className={`p-5 rounded-full flex items-center justify-center transition-all duration-300 shadow-glass-button focus:outline-none ${
             isListening
               ? 'btn-gradient-purple text-white'
               : 'glass-card text-aura-primary-purple hover:bg-aura-lavender/40'
           }`}
-          title={isListening ? 'Finish recording' : 'Start recording'}
+          title={isListening ? 'Cancel voice input' : 'Talk to AURA'}
         >
           <Mic className="w-7 h-7 md:w-8 md:h-8" />
         </motion.button>

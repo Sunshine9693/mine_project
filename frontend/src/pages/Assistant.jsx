@@ -10,7 +10,6 @@ import { useVoiceRecording } from '../hooks/useVoiceRecording';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import ChatInput from '../components/ChatInput';
 import InformationResult from '../components/InformationResult';
-import LocalReplyAudio from '../components/LocalReplyAudio';
 import { useAuth } from '../context/AuthContext';
 import { sendAssistantRequest } from '../services/assistantClient';
 
@@ -27,6 +26,8 @@ const Assistant = () => {
   const [speechText, setSpeechText] = useState("I'm AURA, here to help you think clearly and move fast.");
   const [toastMessage, setToastMessage] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [conversationId, setConversationId] = useState(null);
   const [isSending, setIsSending] = useState(false);
@@ -37,9 +38,8 @@ const Assistant = () => {
     if (log) log.scrollTop = log.scrollHeight;
   }, [messages.length]);
   const sendingRef = useRef(false);
-  const [voiceDraft, setVoiceDraft] = useState('');
-  const { supported, phase, error: recordingError, progress, hasSignal, start, finish, cancel } = useVoiceRecording({
-    onTranscript: setVoiceDraft,
+  const { supported, phase, error: recordingError, start, cancel } = useVoiceRecording({
+    onTranscript: (text) => sendMessageToAI(text, 'VOICE'),
     language: user?.assistantSettings?.recognitionLanguage,
   });
   const isListening = phase === 'recording';
@@ -58,6 +58,8 @@ const Assistant = () => {
     autoSpeak,
     isSpeaking,
     playbackError,
+    isPreparingAudio,
+    preparePlayback,
     setAutoSpeak,
     speak,
     stop,
@@ -66,16 +68,15 @@ const Assistant = () => {
   const currentStateLabel = useMemo(() => {
     if (isListening) return 'listening';
     if (isSpeaking) return 'speaking';
-    if (voiceBusy || isSending) return 'thinking';
+    if (voiceBusy || isSending || isPreparingAudio) return 'thinking';
     return orbState;
-  }, [isListening, isSpeaking, voiceBusy, isSending, orbState]);
+  }, [isListening, isSpeaking, voiceBusy, isSending, isPreparingAudio, orbState]);
 
   useEffect(() => {
     const requestedConversationId = requestedId;
     if (!requestedConversationId || loadedIdRef.current === requestedConversationId) return;
     let cancelled = false;
     cancel();
-    setVoiceDraft('');
     setIsLoadingConversation(true);
     setConversationId(null);
     setActiveAction(null);
@@ -113,7 +114,7 @@ const Assistant = () => {
 
   const sendMessageToAI = async (nextText, inputType = 'TEXT') => {
     const trimmed = String(nextText || '').trim();
-    if (!trimmed || sendingRef.current || !conversationReady || voiceBusy) {
+    if (!trimmed || sendingRef.current || !conversationReady || (voiceBusy && inputType !== 'VOICE')) {
       return;
     }
 
@@ -142,7 +143,7 @@ const Assistant = () => {
       setActiveAction(data.action || null);
       setMessages((previous) => [...previous, { role: 'assistant', content: data.response || 'I am here to help.' }]);
 
-      if (soundEnabled && autoSpeak && data.response) {
+      if (soundEnabledRef.current && (inputType === 'VOICE' || autoSpeak) && data.response) {
         speak(data.response);
       }
 
@@ -164,19 +165,19 @@ const Assistant = () => {
   const handleToggleMic = () => {
     if (isSending || !conversationReady) return;
     if (isListening) {
-      finish();
+      cancel();
       return;
     }
     if (phase !== 'idle') return;
     stop();
-    setVoiceDraft('');
+    preparePlayback();
     start();
   };
 
   const latestReply = messages.findLast((message) => message.role === 'assistant')?.content;
   const playLatestReply = () => {
-    if (isSpeaking) stop();
-    else speak(latestReply);
+    preparePlayback();
+    speak(latestReply);
   };
 
   const handleToggleChat = () => {
@@ -189,7 +190,6 @@ const Assistant = () => {
     const clearConversation = async () => {
       stop();
       cancel();
-      setVoiceDraft('');
       loadedIdRef.current = null;
       setSearchParams({}, { replace: true });
       setConversationId(null);
@@ -204,7 +204,7 @@ const Assistant = () => {
   };
 
   return (
-    <div className="assistant-page flex-1 flex flex-col items-center gap-4 min-h-0 py-2 max-w-2xl mx-auto w-full">
+    <div className="assistant-page flex-1 flex flex-col items-center gap-4 min-h-0 py-2 max-w-2xl mx-auto w-full" onPointerDownCapture={preparePlayback}>
       <div className="w-full flex items-center justify-between px-2">
         <motion.button
           whileHover={{ scale: 1.05, x: -2 }}
@@ -319,7 +319,7 @@ const Assistant = () => {
             </div>
 
             <label className="flex items-center justify-between rounded-2xl border border-white/60 bg-white/30 px-3 py-2 text-xs text-aura-text-primary">
-              <span>Auto-speak</span>
+              <span>Read typed replies aloud</span>
               <input type="checkbox" checked={autoSpeak} onChange={(event) => setAutoSpeak(event.target.checked)} className="h-4 w-4 accent-aura-primary-purple" />
             </label>
           </div>
@@ -337,25 +337,15 @@ const Assistant = () => {
 
       <div className="w-full shrink-0 pb-1">
         {isLoadingConversation && <p role="status" className="text-center text-sm">Loading conversation…</p>}
-        {voiceBusy && <div className="mb-3 flex flex-wrap items-center justify-center gap-3 rounded-2xl glass-card px-3 py-3 text-sm">
-          <p role="status">{phase === 'requesting' ? 'Waiting for microphone access…' : isListening ? (hasSignal ? 'Recording. Mic signal detected.' : 'Recording. Speak now.') : 'Transcribing recording… The first use may take longer.'}</p>
-          {isListening && <button type="button" onClick={finish} className="btn-gradient-purple rounded-xl px-3 py-2 font-medium text-white">Finish recording</button>}
-          {phase === 'transcribing' && progress !== null && progress < 100 && <span className="text-xs">Downloading model… {progress}%</span>}
-          <button type="button" onClick={cancel} className="underline">Cancel recording</button>
-        </div>}
-        {voiceDraft && !voiceBusy && <form className="mb-3 space-y-2 rounded-2xl glass-card p-3" onSubmit={async (event) => {
-          event.preventDefault();
-          if (await sendMessageToAI(voiceDraft, 'VOICE')) setVoiceDraft('');
-        }}>
-          <label className="block text-sm">Review voice message
-            <textarea className="mt-1 w-full rounded-xl bg-white/70 p-2" value={voiceDraft} onChange={(event) => setVoiceDraft(event.target.value)} disabled={isSending} maxLength={8000} />
-          </label>
-          <button type="submit" className="btn-gradient-purple rounded-xl px-3 py-2 text-sm text-white" disabled={isSending || !voiceDraft.trim() || !conversationReady}>Send voice message</button>
-          <button type="button" className="ml-3 text-sm underline" disabled={isSending} onClick={() => setVoiceDraft('')}>Discard</button>
-        </form>}
-        {latestReply && <div className="mb-2 text-center"><button type="button" className="text-sm underline" disabled={!soundEnabled || voiceBusy || isSending} onClick={playLatestReply}>{isSpeaking ? 'Stop reading' : 'Read latest reply aloud'}</button></div>}
-        {playbackError && latestReply && soundEnabled && !voiceBusy && !isSending && <LocalReplyAudio key={latestReply} reply={latestReply} rate={rate} volume={volume} />}
-        {supported && !voiceBusy && !voiceDraft && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Tap the mic and speak. Pause when you’re done or tap Finish recording. The first use downloads a transcription model.</p>}
+        {(voiceBusy || isPreparingAudio) && <p role="status" className="mb-2 text-center text-sm">
+          {phase === 'requesting' ? 'Waiting for microphone access…'
+            : isListening ? 'Listening…'
+              : isPreparingAudio ? 'Getting the voice reply ready…' : 'Understanding…'}
+        </p>}
+        {playbackError && latestReply && soundEnabled && !voiceBusy && !isSending && (
+          <button type="button" className="mb-2 w-full text-center text-sm underline" onClick={playLatestReply}>Play reply</button>
+        )}
+        {supported && !voiceBusy && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Tap the mic and speak. AURA replies aloud when you pause.</p>}
         <ChatInput ref={chatInputRef} disabled={isSending || voiceBusy || !conversationReady} micDisabled={!supported} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
         <VoiceControls
           disabled={isSending || !conversationReady || !supported || (voiceBusy && !isListening)}

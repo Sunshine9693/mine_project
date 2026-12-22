@@ -3,12 +3,6 @@ import { env, pipeline, RawAudio } from '@huggingface/transformers';
 env.allowLocalModels = false;
 env.backends.onnx.wasm.numThreads = 1;
 
-const reportDownload = ({ status, file, progress }) => {
-  if (status === 'progress' && file?.endsWith('.onnx')) {
-    self.postMessage({ progress: Math.round(progress) });
-  }
-};
-
 self.onmessage = async ({ data }) => {
   try {
     if (data.mode === 'transcribe') {
@@ -16,7 +10,6 @@ self.onmessage = async ({ data }) => {
         revision: '5332fcc35e32a33b86612b9a57a89be7906102b1',
         dtype: 'q8',
         device: 'wasm',
-        progress_callback: reportDownload,
       });
       const { text } = await transcribe(data.samples, {
         task: 'transcribe',
@@ -30,7 +23,7 @@ self.onmessage = async ({ data }) => {
       ? ['Xenova/mms-tts-hin', '3fc18cc9d5ce10023fb0d22e8339e318fdcae9d9']
       : ['Xenova/mms-tts-eng', '3f8955a2adbd6487ce57420620d4916de22b9dac'];
     const synthesize = await pipeline('text-to-speech', model, {
-      revision, dtype: 'q8', device: 'wasm', progress_callback: reportDownload,
+      revision, dtype: 'q8', device: 'wasm',
     });
     const audio = await synthesize(data.text);
     self.postMessage({ result: new RawAudio(audio.audio, audio.sampling_rate).toBlob() });

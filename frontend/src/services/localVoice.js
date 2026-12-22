@@ -1,4 +1,4 @@
-const runVoiceWorker = (payload, signal, onProgress, transfer = []) => new Promise((resolve, reject) => {
+const runVoiceWorker = (payload, signal, transfer = []) => new Promise((resolve, reject) => {
   if (signal.aborted) {
     reject(signal.reason);
     return;
@@ -16,8 +16,7 @@ const runVoiceWorker = (payload, signal, onProgress, transfer = []) => new Promi
   const timeout = setTimeout(failure, 240000);
   signal.addEventListener('abort', abort, { once: true });
   worker.onmessage = ({ data }) => {
-    if (Number.isFinite(data.progress)) onProgress?.(data.progress);
-    else if (data.failed) failure();
+    if (data.failed) failure();
     else finish(null, data.result);
   };
   worker.onerror = failure;
@@ -25,7 +24,7 @@ const runVoiceWorker = (payload, signal, onProgress, transfer = []) => new Promi
   worker.postMessage(payload, transfer);
 });
 
-export const transcribeRecording = async (audio, language, signal, onProgress) => {
+export const transcribeRecording = async (audio, language, signal) => {
   // Whisper expects mono PCM at 16 kHz. OfflineAudioContext decodes and resamples the clip.
   const context = new OfflineAudioContext(1, 1, 16000);
   const decoded = await context.decodeAudioData(await audio.arrayBuffer());
@@ -36,11 +35,11 @@ export const transcribeRecording = async (audio, language, signal, onProgress) =
   }
   if (!samples.some((value) => Math.abs(value) >= 0.002)) return '';
   const hint = language === 'en-US' ? '' : language?.split('-')[0].toLowerCase();
-  return runVoiceWorker({ mode: 'transcribe', samples, language: /^[a-z]{2}$/.test(hint || '') ? hint : '' }, signal, onProgress, [samples.buffer]);
+  return runVoiceWorker({ mode: 'transcribe', samples, language: /^[a-z]{2}$/.test(hint || '') ? hint : '' }, signal, [samples.buffer]);
 };
 
-export const synthesizeReply = (text, signal, onProgress) => runVoiceWorker({
+export const synthesizeReply = (text, signal) => runVoiceWorker({
   mode: 'speak',
   text,
   language: /[\u0900-\u097f]/u.test(text) ? 'hi' : 'en',
-}, signal, onProgress);
+}, signal);
