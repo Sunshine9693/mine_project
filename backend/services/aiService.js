@@ -162,6 +162,7 @@ const generateAIResponse = async ({
   user = {},
   memories = [],
   systemPrompt,
+  voiceLanguage,
   temperature = 0.4,
 }) => {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
@@ -175,10 +176,13 @@ const generateAIResponse = async ({
   const relevantMemories =
     selectRelevantMemories(memories, message);
 
+  const languageInstruction = voiceLanguage === 'hi'
+    ? '\nThe user is speaking Hindi. Answer in natural Hindi written in Devanagari, even if their transcript uses Latin letters. Phrase the reply for listening aloud. If the user explicitly asks for another language, follow that request.'
+    : '';
   const messages = [
     {
       role: 'system',
-      content: systemPrompt || buildSystemPrompt(user, relevantMemories),
+      content: systemPrompt || (buildSystemPrompt(user, relevantMemories) + languageInstruction),
     },
     ...selectConversationContext(history, message)
       .map(({ role, content }) => ({

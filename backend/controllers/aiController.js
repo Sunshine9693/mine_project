@@ -11,6 +11,7 @@ const Task = require('../models/Task');
 const Reminder = require('../models/Reminder');
 const User = require('../models/User');
 const { routeAction } = require('../services/actionRouter');
+const { translate } = require('../services/translationService');
 const { escapeRegex, parseRecordTarget, findRecordTarget } = require('../services/recordTarget');
 
 const MAX_MESSAGE_LENGTH = 8000;
@@ -372,20 +373,32 @@ const errorResponse = (error) => {
 exports.chat = async (req, res) => {
   let activeConversation;
   try {
-    const message = normalizeText(req.body.message);
+    let message = normalizeText(req.body.message);
     if (!message) return res.status(400).json({ success: false, message: 'Message is required' });
     if (!req.user?.id) return res.status(401).json({ success: false, message: 'Not authorized' });
 
     const userId = req.user.id;
     const inputType = req.body.inputType === 'VOICE' ? 'VOICE' : 'TEXT';
+    const voiceLanguage = inputType === 'VOICE' && (req.body.voiceLanguage === 'hi' || /\p{Script=Devanagari}/u.test(message))
+      ? 'hi' : undefined;
     const intent = detectIntent(message);
+    const handler = getIntentHandler(intent);
+    if (voiceLanguage === 'hi' && handler === 'chat' && !/\p{Script=Devanagari}/u.test(message)) {
+      // Whisper can recognize spoken Hindi while spelling it in Latin or Urdu script.
+      // Formatting that transcript must never turn a chat into a database action.
+      try {
+        const transcript = normalizeText((await translate(message, 'hi')).translatedText);
+        if (/\p{Script=Devanagari}/u.test(transcript)) message = transcript;
+      } catch (error) {
+        console.warn('[AURA Hindi Transcript]', error.code || 'UNAVAILABLE');
+      }
+    }
     const conversation = await ensureConversation({ conversationId: req.body.conversationId, userId, message });
     activeConversation = conversation;
     const history = conversation.messages.map(({ role, content, type }) => ({ role, content, type }));
     conversation.messages.push({ role: 'user', content: message, type: 'message', inputType });
 
     let result;
-    const handler = getIntentHandler(intent);
     if (handler === 'action') {
       result = await routeAction({
         intent,
@@ -400,7 +413,7 @@ exports.chat = async (req, res) => {
           User.findById(userId).select('name preferences assistantSettings').lean(),
           Memory.find({ userId }).sort({ updatedAt: -1 }).limit(50).lean(),
         ]);
-        const aiResult = await generateAIResponse({ message, history, user, memories });
+        const aiResult = await generateAIResponse({ message, history, user: user || {}, memories, voiceLanguage });
         result = memoryResponse('CHAT', aiResult.message, null);
       }
     } else if (handler === 'productivity') {
@@ -411,12 +424,23 @@ exports.chat = async (req, res) => {
       result = memoryResponse('UNKNOWN_COMMAND', 'I am not sure how to help with that command.', null);
     }
 
+    if (voiceLanguage === 'hi' && result.type !== 'CHAT' && result.type !== 'TRANSLATE') {
+      try {
+        const translation = await translate(result.message, 'hi');
+        result.message = translation.translatedText;
+      } catch (error) {
+        // An action may already be saved. Return its original confirmation if translation is unavailable.
+        console.warn('[AURA Voice Reply Translation]', error.code || 'UNAVAILABLE');
+      }
+    }
+
     conversation.messages.push({ role: 'assistant', content: result.message, type: 'message', inputType });
     await conversation.save();
 
     return res.status(200).json({
       success: true,
       response: result.message,
+      ...(voiceLanguage === 'hi' ? { transcript: message } : {}),
       type: result.type,
       action: result.action,
       intent,

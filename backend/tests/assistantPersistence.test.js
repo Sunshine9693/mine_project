@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
+const axios = require('axios');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const Note = require('../models/Note');
 const Task = require('../models/Task');
@@ -8,14 +9,14 @@ const Reminder = require('../models/Reminder');
 const Conversation = require('../models/Conversation');
 const { chat } = require('../controllers/aiController');
 
-test('assistant confirmations correspond to owned database writes, updates and history', async () => {
+test('assistant confirmations correspond to owned database writes, updates and history', async (t) => {
   const database = await MongoMemoryServer.create();
   await mongoose.connect(database.getUri());
   const userId = new mongoose.Types.ObjectId();
   let conversationId;
-  const send = async (message, owner = userId) => {
+  const send = async (message, owner = userId, options = {}) => {
     let status, body;
-    await chat({ user: { id: owner }, body: { message, ...(owner === userId ? { conversationId } : {}) } }, {
+    await chat({ user: { id: owner }, body: { message, ...options, ...(owner === userId ? { conversationId } : {}) } }, {
       status(code) { status = code; return this; }, json(value) { body = value; return this; },
     });
     if (body.conversationId && owner === userId) conversationId = body.conversationId;
@@ -60,6 +61,38 @@ test('assistant confirmations correspond to owned database writes, updates and h
     const saved = await Conversation.findById(conversationId);
     assert.ok(saved.messages.some((entry) => entry.content.includes('QA हिंदी परीक्षण')));
     assert.equal(saved.messages.at(-1).content, unsupported.body.response);
+
+    const previousKey = process.env.OPENROUTER_API_KEY;
+    const previousModel = process.env.OPENROUTER_MODEL;
+    process.env.OPENROUTER_API_KEY = 'test-key';
+    process.env.OPENROUTER_MODEL = 'test-model';
+    t.after(() => {
+      if (previousKey === undefined) delete process.env.OPENROUTER_API_KEY;
+      else process.env.OPENROUTER_API_KEY = previousKey;
+      if (previousModel === undefined) delete process.env.OPENROUTER_MODEL;
+      else process.env.OPENROUTER_MODEL = previousModel;
+    });
+    const provider = t.mock.method(axios, 'post', async () => ({
+      data: { choices: [{ message: { content: 'भारत की राजधानी नई दिल्ली है।' } }] },
+    }));
+    provider.mock.mockImplementationOnce(async () => ({
+      data: { choices: [{ message: { content: 'भारत की राजधानी क्या है?' } }] },
+    }));
+    const spoken = await send('بھارت کی راجدھانی کیا ہے؟', userId, { inputType: 'VOICE', voiceLanguage: 'hi' });
+    assert.equal(spoken.body.transcript, 'भारत की राजधानी क्या है?');
+    assert.equal(spoken.body.intent, 'CHAT');
+    assert.match(provider.mock.calls[1].arguments[1].messages[0].content, /Hindi written in Devanagari/);
+    assert.equal(spoken.body.response, 'भारत की राजधानी नई दिल्ली है।');
+
+    // Formatting a transcript must never create a database write.
+    provider.mock.mockImplementationOnce(async () => ({
+      data: { choices: [{ message: { content: 'एक नया नोट सेव करो: उदाहरण' } }] },
+    }));
+    const notesBefore = await Note.countDocuments({ userId });
+    const rewritten = await send('Namaste', userId, { inputType: 'VOICE', voiceLanguage: 'hi' });
+    assert.equal(rewritten.body.intent, 'CHAT');
+    assert.equal(rewritten.body.action, null);
+    assert.equal(await Note.countDocuments({ userId }), notesBefore);
   } finally {
     await mongoose.disconnect();
     await database.stop();

@@ -39,7 +39,7 @@ const Assistant = () => {
   }, [messages.length]);
   const sendingRef = useRef(false);
   const { supported, phase, error: recordingError, start, cancel } = useVoiceRecording({
-    onTranscript: (text) => sendMessageToAI(text, 'VOICE'),
+    onTranscript: ({ text, language }) => sendMessageToAI(text, 'VOICE', language),
     language: user?.assistantSettings?.recognitionLanguage,
   });
   const isListening = phase === 'recording';
@@ -112,7 +112,7 @@ const Assistant = () => {
     setSearchParams({ conversation: id }, { replace: true });
   };
 
-  const sendMessageToAI = async (nextText, inputType = 'TEXT') => {
+  const sendMessageToAI = async (nextText, inputType = 'TEXT', voiceLanguage) => {
     const trimmed = String(nextText || '').trim();
     if (!trimmed || sendingRef.current || !conversationReady || (voiceBusy && inputType !== 'VOICE')) {
       return;
@@ -131,6 +131,7 @@ const Assistant = () => {
         message: trimmed,
         conversationId,
         inputType,
+        ...(inputType === 'VOICE' && voiceLanguage === 'hi' ? { voiceLanguage } : {}),
       }, { onConversation: acceptConversation });
 
       const nextConversationId = data.conversationId || conversationId;
@@ -141,7 +142,11 @@ const Assistant = () => {
       setOrbState('idle');
       setSpeechText(data.response || 'I am here to help.');
       setActiveAction(data.action || null);
-      setMessages((previous) => [...previous, { role: 'assistant', content: data.response || 'I am here to help.' }]);
+      setMessages((previous) => [
+        ...previous.slice(0, -1),
+        { role: 'user', content: data.transcript || trimmed },
+        { role: 'assistant', content: data.response || 'I am here to help.' },
+      ]);
 
       if (soundEnabledRef.current && (inputType === 'VOICE' || autoSpeak) && data.response) {
         speak(data.response);

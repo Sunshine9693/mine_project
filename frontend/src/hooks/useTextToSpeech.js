@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { synthesizeReply } from '../services/localVoice.js';
+import { replyVoiceLanguage } from '../services/voiceLanguage.js';
 
 const STORAGE_KEY = 'aura-voice-settings';
 
@@ -25,7 +26,7 @@ const getStoredSettings = (storageKey, defaults) => {
 };
 
 export const getReplyVoice = (text, voices, preferredVoice = null) => {
-  const language = /[\u0900-\u097f]/u.test(text) ? 'hi' : 'en';
+  const language = replyVoiceLanguage(text);
   const matches = (voice) => voice?.lang?.toLowerCase().split('-')[0] === language;
   return {
     lang: language === 'hi' ? 'hi-IN' : 'en-US',

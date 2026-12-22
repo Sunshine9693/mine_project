@@ -1,4 +1,5 @@
-import { env, pipeline, RawAudio } from '@huggingface/transformers';
+import { env, pipeline, RawAudio, Tensor } from '@huggingface/transformers';
+import { pickSpeechLanguage } from './voiceLanguage.js';
 
 env.allowLocalModels = false;
 env.backends.onnx.wasm.numThreads = 1;
@@ -6,16 +7,24 @@ env.backends.onnx.wasm.numThreads = 1;
 self.onmessage = async ({ data }) => {
   try {
     if (data.mode === 'transcribe') {
-      const transcribe = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
-        revision: '5332fcc35e32a33b86612b9a57a89be7906102b1',
-        dtype: 'q8',
+      const transcribe = await pipeline('automatic-speech-recognition', 'Xenova/whisper-base', {
+        revision: '64da57285918e20ea79ea5c88eed7197933abaa8',
+        dtype: 'q4',
         device: 'wasm',
       });
+      let language = data.language;
+      if (!language) {
+        const { input_features } = await transcribe.processor(data.samples);
+        const config = transcribe.model.generation_config;
+        const decoderStart = new Tensor('int64', BigInt64Array.of(BigInt(config.decoder_start_token_id)), [1, 1]);
+        const { logits } = await transcribe.model({ input_features, decoder_input_ids: decoderStart });
+        language = pickSpeechLanguage(logits.data, config.lang_to_id);
+      }
       const { text } = await transcribe(data.samples, {
         task: 'transcribe',
-        ...(data.language ? { language: data.language } : {}),
+        language,
       });
-      self.postMessage({ result: text.trim() });
+      self.postMessage({ result: { text: text.trim(), language } });
       return;
     }
     // Meta MMS voice weights are CC BY-NC 4.0 and are used by this personal project.
