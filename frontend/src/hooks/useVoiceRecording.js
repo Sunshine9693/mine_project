@@ -2,10 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { transcribeRecording } from '../services/localVoice';
 
 const MAX_RECORDING_MS = 30000;
+const PAUSE_AFTER_SPEECH_MS = 1900;
+const SPEECH_LEVEL = 0.012;
 const FORMATS = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
 const release = (session) => {
   clearTimeout(session.timer);
+  clearInterval(session.levelTimer);
+  if (session.audioContext && session.audioContext.state !== 'closed') {
+    session.audioContext.close().catch(() => {});
+  }
   session.stream?.getTracks().forEach((track) => track.stop());
 };
 
@@ -25,6 +31,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
   const [phase, setPhase] = useState('idle');
   const [error, setError] = useState('');
   const [progress, setProgress] = useState(null);
+  const [hasSignal, setHasSignal] = useState(false);
   const supported = Boolean(globalThis.isSecureContext && globalThis.navigator?.mediaDevices?.getUserMedia
     && globalThis.MediaRecorder && globalThis.OfflineAudioContext && globalThis.Worker);
 
@@ -44,6 +51,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     setPhase('idle');
     setError('');
     setProgress(null);
+    setHasSignal(false);
   }, [cancelSession]);
 
   const finish = () => {
@@ -51,8 +59,34 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     if (session?.recorder?.state !== 'recording') return;
     clearTimeout(session.timer);
     setPhase('transcribing');
+    clearInterval(session.levelTimer);
     session.recorder.stop();
-    release(session);
+  };
+
+  const monitorSpeech = (session) => {
+    const context = session.audioContext;
+    if (!context || context.state === 'closed') return;
+    try {
+      const source = context.createMediaStreamSource(session.stream);
+      const analyser = context.createAnalyser();
+      source.connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      let audibleFrames = 0;
+      let lastSound = 0;
+      session.levelTimer = setInterval(() => {
+        if (context.state !== 'running' || session.recorder.state !== 'recording') return;
+        analyser.getFloatTimeDomainData(samples);
+        const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+        if (rms >= SPEECH_LEVEL) {
+          lastSound = performance.now();
+          if (++audibleFrames === 3) setHasSignal(true);
+        } else if (audibleFrames >= 3 && performance.now() - lastSound >= PAUSE_AFTER_SPEECH_MS) {
+          finish();
+        }
+      }, 100);
+    } catch {
+      // Manual finish and the recording limit still work without a level meter.
+    }
   };
 
   const start = async () => {
@@ -61,8 +95,17 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     active.current = session;
     setError('');
     setProgress(null);
+    setHasSignal(false);
     setPhase('requesting');
     try {
+      try {
+        if (globalThis.AudioContext) {
+          session.audioContext = new AudioContext();
+          session.audioContext.resume().catch(() => {});
+        }
+      } catch {
+        // Some browsers can record even when Web Audio is unavailable.
+      }
       session.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (active.current !== session) {
         release(session);
@@ -106,6 +149,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
       };
       recorder.start();
       session.timer = setTimeout(finish, MAX_RECORDING_MS);
+      monitorSpeech(session);
       setPhase('recording');
     } catch (err) {
       release(session);
@@ -116,5 +160,5 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     }
   };
 
-  return { supported, phase, error, progress, start, finish, cancel };
+  return { supported, phase, error, progress, hasSignal, start, finish, cancel };
 };

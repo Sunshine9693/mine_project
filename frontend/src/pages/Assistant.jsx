@@ -38,7 +38,7 @@ const Assistant = () => {
   }, [messages.length]);
   const sendingRef = useRef(false);
   const [voiceDraft, setVoiceDraft] = useState('');
-  const { supported, phase, error: recordingError, progress, start, finish, cancel } = useVoiceRecording({
+  const { supported, phase, error: recordingError, progress, hasSignal, start, finish, cancel } = useVoiceRecording({
     onTranscript: setVoiceDraft,
     language: user?.assistantSettings?.recognitionLanguage,
   });
@@ -337,8 +337,9 @@ const Assistant = () => {
 
       <div className="w-full shrink-0 pb-1">
         {isLoadingConversation && <p role="status" className="text-center text-sm">Loading conversation…</p>}
-        {voiceBusy && <div className="flex items-center justify-center gap-3 text-sm">
-          <p role="status">{phase === 'requesting' ? 'Waiting for microphone access…' : isListening ? 'Recording. Tap the mic again to finish.' : 'Transcribing recording… The first use may take longer.'}</p>
+        {voiceBusy && <div className="mb-3 flex flex-wrap items-center justify-center gap-3 rounded-2xl glass-card px-3 py-3 text-sm">
+          <p role="status">{phase === 'requesting' ? 'Waiting for microphone access…' : isListening ? (hasSignal ? 'Recording. Mic signal detected.' : 'Recording. Speak now.') : 'Transcribing recording… The first use may take longer.'}</p>
+          {isListening && <button type="button" onClick={finish} className="btn-gradient-purple rounded-xl px-3 py-2 font-medium text-white">Finish recording</button>}
           {phase === 'transcribing' && progress !== null && progress < 100 && <span className="text-xs">Downloading model… {progress}%</span>}
           <button type="button" onClick={cancel} className="underline">Cancel recording</button>
         </div>}
@@ -354,11 +355,11 @@ const Assistant = () => {
         </form>}
         {latestReply && <div className="mb-2 text-center"><button type="button" className="text-sm underline" disabled={!soundEnabled || voiceBusy || isSending} onClick={playLatestReply}>{isSpeaking ? 'Stop reading' : 'Read latest reply aloud'}</button></div>}
         {playbackError && latestReply && soundEnabled && !voiceBusy && !isSending && <LocalReplyAudio key={latestReply} reply={latestReply} rate={rate} volume={volume} />}
-        {supported && !voiceBusy && !voiceDraft && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Tap the mic to record up to 30 seconds. The first use downloads a transcription model.</p>}
+        {supported && !voiceBusy && !voiceDraft && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Tap the mic and speak. Pause when you’re done or tap Finish recording. The first use downloads a transcription model.</p>}
         <ChatInput ref={chatInputRef} disabled={isSending || voiceBusy || !conversationReady} micDisabled={!supported} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
         <VoiceControls
           disabled={isSending || !conversationReady || !supported || (voiceBusy && !isListening)}
-          resetDisabled={isSending || isLoadingConversation}
+          resetDisabled={isSending || isLoadingConversation || voiceBusy}
           isListening={isListening}
           onToggleMic={handleToggleMic}
           onToggleChat={handleToggleChat}
