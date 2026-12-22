@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { synthesizeReply } from '../services/localVoice.js';
 
 const STORAGE_KEY = 'aura-voice-settings';
 
@@ -52,10 +53,13 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
   const [volume, setVolume] = useState(defaultSettings.volume);
   const [autoSpeak, setAutoSpeak] = useState(defaultSettings.autoSpeak);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
+  const [isPreparingAudio, setIsPreparingAudio] = useState(false);
   const [playbackError, setPlaybackError] = useState('');
   const utteranceRef = useRef(null);
   const startTimer = useRef(null);
+  const audioContext = useRef(null);
+  const audioRequest = useRef(null);
+  const audioSource = useRef(null);
 
   const selectedVoice = useMemo(
     () => voices.find((voice) => voice.name === selectedVoiceName) || null,
@@ -110,107 +114,131 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     ); } catch { /* Playback still works when storage is unavailable. */ }
   }, [selectedVoiceName, rate, pitch, volume, autoSpeak, settings.autoSpeak, storageKey, initializedKey]);
 
-  useEffect(() => () => {
+  const interrupt = useCallback(() => {
     clearTimeout(startTimer.current);
-    if (!utteranceRef.current) return;
+    const utterance = utteranceRef.current;
     utteranceRef.current = null;
-    window.speechSynthesis?.cancel?.();
+    if (utterance) globalThis.speechSynthesis?.cancel();
+    audioRequest.current?.abort();
+    audioRequest.current = null;
+    if (audioSource.current) {
+      const source = audioSource.current;
+      audioSource.current = null;
+      source.stop();
+    }
   }, []);
 
-  const speak = (text) => {
-    if (!globalThis.speechSynthesis || !globalThis.SpeechSynthesisUtterance) {
-      setPlaybackError('Read aloud is unavailable in this browser.');
-      return false;
-    }
+  useEffect(() => () => {
+    interrupt();
+    const context = audioContext.current;
+    audioContext.current = null;
+    if (context && context.state !== 'closed') context.close().catch(() => {});
+  }, [interrupt]);
 
-    stop();
-
-    const cleanText = toSpeechText(text);
-    if (!cleanText) return false;
-
-    const utterance = new SpeechSynthesisUtterance(cleanText);
-    const { voice, lang } = getReplyVoice(cleanText, window.speechSynthesis.getVoices(), selectedVoice);
-    utterance.voice = voice;
-    utterance.lang = voice?.lang || lang;
-    utterance.rate = rate;
-    utterance.pitch = pitch;
-    utterance.volume = volume;
-    utteranceRef.current = utterance;
-
-    utterance.onstart = () => {
-      if (utteranceRef.current !== utterance) return;
-      clearTimeout(startTimer.current);
-      setIsSpeaking(true);
-      setIsPaused(false);
-    };
-
-    utterance.onend = () => {
-      if (utteranceRef.current !== utterance) return;
-      clearTimeout(startTimer.current);
-      utteranceRef.current = null;
-      setIsSpeaking(false);
-      setIsPaused(false);
-    };
-
-    utterance.onpause = () => {
-      setIsPaused(true);
-    };
-
-    utterance.onresume = () => {
-      setIsPaused(false);
-    };
-
-    const playbackFailed = (message) => {
-      if (utteranceRef.current !== utterance) return;
-      stop();
-      setPlaybackError(message);
-    };
-    utterance.onerror = ({ error }) => {
-      playbackFailed(error === 'not-allowed'
-        ? 'Tap “Read latest reply aloud” to allow playback.'
-        : 'The browser could not play this reply. Check your speech voice and audio output, then try again.');
-    };
-    startTimer.current = setTimeout(() => playbackFailed('Playback did not start. Tap “Read latest reply aloud” to try again.'), 5000);
+  const preparePlayback = () => {
+    if (!globalThis.AudioContext) return;
     try {
-      if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-      window.speechSynthesis.speak(utterance);
+      const context = audioContext.current ??= new AudioContext();
+      // Resume during the mic gesture so the later reply can play automatically.
+      if (context.state !== 'running') context.resume().catch(() => {});
     } catch {
-      playbackFailed('The browser could not start playback. Please try again.');
-      return false;
-    }
-    return true;
-  };
-
-  const pause = () => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      return;
-    }
-
-    if (window.speechSynthesis.speaking) {
-      window.speechSynthesis.pause();
-      setIsPaused(true);
-    }
-  };
-
-  const resume = () => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      return;
-    }
-
-    if (window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
-      setIsPaused(false);
+      // Browser speech synthesis can still be available.
     }
   };
 
   const stop = () => {
-    clearTimeout(startTimer.current);
-    const hadUtterance = Boolean(utteranceRef.current);
-    utteranceRef.current = null;
-    if (hadUtterance) globalThis.speechSynthesis?.cancel();
+    interrupt();
     setIsSpeaking(false);
-    setIsPaused(false);
+    setIsPreparingAudio(false);
     setPlaybackError('');
+  };
+
+  const speakLocally = async (text) => {
+    const context = audioContext.current;
+    if (!context || context.state !== 'running') {
+      setPlaybackError('Audio playback is blocked. Tap Play reply to try again.');
+      return;
+    }
+
+    const request = new AbortController();
+    audioRequest.current = request;
+    setIsPreparingAudio(true);
+    try {
+      const audio = await synthesizeReply(text, request.signal);
+      const buffer = await context.decodeAudioData(await audio.arrayBuffer());
+      if (request.signal.aborted) return;
+      if (context.state !== 'running') throw new Error('Audio output is suspended.');
+
+      const source = context.createBufferSource();
+      const gain = context.createGain();
+      source.buffer = buffer;
+      source.playbackRate.value = rate;
+      gain.gain.value = volume;
+      source.connect(gain);
+      gain.connect(context.destination);
+      source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+        if (audioSource.current !== source) return;
+        audioSource.current = null;
+        setIsSpeaking(false);
+      };
+      source.start();
+      audioSource.current = source;
+      setIsSpeaking(true);
+    } catch {
+      if (!request.signal.aborted) setPlaybackError('Could not play the reply. Tap Play reply to try again.');
+    } finally {
+      if (audioRequest.current === request) {
+        audioRequest.current = null;
+        setIsPreparingAudio(false);
+      }
+    }
+  };
+
+  const speak = (text) => {
+    stop();
+    const cleanText = toSpeechText(text);
+    if (!cleanText) return;
+    const synthesis = globalThis.speechSynthesis;
+    const { voice, lang } = getReplyVoice(cleanText, synthesis?.getVoices() || [], selectedVoice);
+    if (!voice || !globalThis.SpeechSynthesisUtterance) {
+      speakLocally(cleanText);
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.voice = voice;
+    utterance.lang = voice.lang || lang;
+    utterance.rate = rate;
+    utterance.pitch = pitch;
+    utterance.volume = volume;
+    utteranceRef.current = utterance;
+    setIsPreparingAudio(true);
+
+    const useFallback = () => {
+      if (utteranceRef.current !== utterance) return;
+      stop();
+      speakLocally(cleanText);
+    };
+    utterance.onstart = () => {
+      if (utteranceRef.current !== utterance) return;
+      clearTimeout(startTimer.current);
+      setIsPreparingAudio(false);
+      setIsSpeaking(true);
+    };
+    utterance.onend = () => {
+      if (utteranceRef.current !== utterance) return;
+      stop();
+    };
+    utterance.onerror = useFallback;
+    startTimer.current = setTimeout(useFallback, 4500);
+    try {
+      if (synthesis.paused) synthesis.resume();
+      synthesis.speak(utterance);
+    } catch {
+      useFallback();
+    }
   };
 
   return {
@@ -226,11 +254,10 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     autoSpeak,
     setAutoSpeak,
     isSpeaking,
-    isPaused,
+    isPreparingAudio,
     playbackError,
     speak,
-    pause,
-    resume,
+    preparePlayback,
     stop,
   };
 };
