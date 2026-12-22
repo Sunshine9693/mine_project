@@ -1,3 +1,5 @@
+import { replyVoiceLanguage } from './voiceLanguage.js';
+
 const runVoiceWorker = (payload, signal, transfer = []) => new Promise((resolve, reject) => {
   if (signal.aborted) {
     reject(signal.reason);
@@ -33,7 +35,7 @@ export const transcribeRecording = async (audio, language, signal) => {
     const channelData = decoded.getChannelData(channel);
     for (let index = 0; index < samples.length; index++) samples[index] += channelData[index] / decoded.numberOfChannels;
   }
-  if (!samples.some((value) => Math.abs(value) >= 0.002)) return '';
+  if (!samples.some((value) => Math.abs(value) >= 0.002)) return { text: '', language: null };
   const hint = language === 'en-US' ? '' : language?.split('-')[0].toLowerCase();
   return runVoiceWorker({ mode: 'transcribe', samples, language: /^[a-z]{2}$/.test(hint || '') ? hint : '' }, signal, [samples.buffer]);
 };
@@ -41,5 +43,5 @@ export const transcribeRecording = async (audio, language, signal) => {
 export const synthesizeReply = (text, signal) => runVoiceWorker({
   mode: 'speak',
   text,
-  language: /[\u0900-\u097f]/u.test(text) ? 'hi' : 'en',
+  language: replyVoiceLanguage(text),
 }, signal);

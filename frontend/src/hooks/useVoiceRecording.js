@@ -128,9 +128,9 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
             setError('No audio was recorded. Please try again.');
             return;
           }
-          const text = await transcribeRecording(audio, language, session.request.signal);
+          const transcript = await transcribeRecording(audio, language, session.request.signal);
           if (active.current !== session) return;
-          if (text) callback.current(text);
+          if (transcript.text) callback.current(transcript);
           else setError('No speech was detected. Speak clearly and try again.');
         } catch {
           if (active.current === session) setError('Voice transcription failed. Check your connection for the first voice model download and try again.');
