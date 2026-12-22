@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import api from '../services/api';
+import { transcribeRecording } from '../services/localVoice';
 
 const MAX_RECORDING_MS = 30000;
 const FORMATS = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
@@ -24,7 +24,9 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
   callback.current = onTranscript;
   const [phase, setPhase] = useState('idle');
   const [error, setError] = useState('');
-  const supported = Boolean(globalThis.isSecureContext && globalThis.navigator?.mediaDevices?.getUserMedia && globalThis.MediaRecorder);
+  const [progress, setProgress] = useState(null);
+  const supported = Boolean(globalThis.isSecureContext && globalThis.navigator?.mediaDevices?.getUserMedia
+    && globalThis.MediaRecorder && globalThis.OfflineAudioContext && globalThis.Worker);
 
   const cancelSession = useCallback(() => {
     const session = active.current;
@@ -41,6 +43,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     cancelSession();
     setPhase('idle');
     setError('');
+    setProgress(null);
   }, [cancelSession]);
 
   const finish = () => {
@@ -57,6 +60,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     const session = { request: new AbortController() };
     active.current = session;
     setError('');
+    setProgress(null);
     setPhase('requesting');
     try {
       session.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -87,15 +91,12 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
             setError('No audio was recorded. Please try again.');
             return;
           }
-          const { data } = await api.post('/ai/transcribe', audio, {
-            headers: { 'Content-Type': type },
-            params: language && language !== 'en-US' ? { language: language.split('-')[0].toLowerCase() } : undefined,
-            signal: session.request.signal,
-            timeout: 35000,
-          });
-          if (active.current === session) callback.current(data.text);
-        } catch (err) {
-          if (active.current === session) setError(err.response?.data?.message || 'Voice transcription failed. Please try again.');
+          const text = await transcribeRecording(audio, language, session.request.signal, setProgress);
+          if (active.current !== session) return;
+          if (text) callback.current(text);
+          else setError('No speech was detected. Speak clearly and try again.');
+        } catch {
+          if (active.current === session) setError('Voice transcription failed. Check your connection for the first voice model download and try again.');
         } finally {
           if (active.current === session) {
             active.current = null;
@@ -115,5 +116,5 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     }
   };
 
-  return { supported, phase, error, start, finish, cancel };
+  return { supported, phase, error, progress, start, finish, cancel };
 };

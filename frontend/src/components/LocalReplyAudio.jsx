@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import api from '../services/api';
+import { synthesizeReply } from '../services/localVoice';
 import { toSpeechText } from '../hooks/useTextToSpeech';
 
-const OnlineReplyAudio = ({ reply, rate, volume }) => {
+const LocalReplyAudio = ({ reply, rate, volume }) => {
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [progress, setProgress] = useState(null);
   const request = useRef(null);
   const audioUrl = useRef('');
   const audio = useRef(null);
@@ -26,19 +27,15 @@ const OnlineReplyAudio = ({ reply, rate, volume }) => {
     request.current = controller;
     setLoading(true);
     setError('');
+    setProgress(null);
     try {
-      const { data } = await api.post('/ai/speech', { text: toSpeechText(reply).slice(0, 4000) }, {
-        responseType: 'blob',
-        signal: controller.signal,
-        timeout: 45000,
-      });
+      const data = await synthesizeReply(toSpeechText(reply).slice(0, 1200), controller.signal, setProgress);
       if (controller.signal.aborted) return;
       audioUrl.current = URL.createObjectURL(data);
       setUrl(audioUrl.current);
-    } catch (err) {
+    } catch {
       if (controller.signal.aborted) return;
-      const result = await err.response?.data?.text?.().then(JSON.parse).catch(() => null);
-      if (!controller.signal.aborted) setError(result?.message || 'Online playback is unavailable. Please try again.');
+      setError('Could not prepare audio. Check your connection for the first voice model download and try again.');
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setLoading(false);
@@ -48,12 +45,12 @@ const OnlineReplyAudio = ({ reply, rate, volume }) => {
   return <div className="mb-2 flex flex-col items-center gap-1 text-sm">
     {url ? <audio ref={audio} src={url} controls aria-label="Assistant reply audio" onError={() => setError('The reply audio could not be played.')} /> : (
       <button type="button" className="underline" disabled={loading} onClick={prepareAudio}>
-        {loading ? 'Preparing audio…' : 'Prepare online playback'}
+        {loading ? 'Preparing audio…' : 'Prepare playback'}
       </button>
     )}
-    <span className="text-xs text-aura-text-secondary">{url ? 'Press play to hear the reply.' : 'Sends this reply to OpenRouter for playback.'}</span>
+    <span className="text-xs text-aura-text-secondary">{url ? 'Press play to hear the reply.' : loading && progress !== null && progress < 100 ? `Downloading voice model… ${progress}%` : 'The first use downloads a playback model.'}</span>
     {error && <p role="alert" className="text-red-700">{error}</p>}
   </div>;
 };
 
-export default OnlineReplyAudio;
+export default LocalReplyAudio;
