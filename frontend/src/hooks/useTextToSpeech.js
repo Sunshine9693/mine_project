@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 const STORAGE_KEY = 'aura-voice-settings';
 
@@ -23,33 +23,14 @@ const getStoredSettings = (storageKey, defaults) => {
   }
 };
 
-const pickPreferredVoice = (nextVoices) => {
-  if (!nextVoices.length) {
-    return '';
-  }
-
-  const femaleMatches = nextVoices.filter((voice) => {
-    const name = (voice.name || '').toLowerCase();
-    return (
-      name.includes('female') ||
-      name.includes('woman') ||
-      name.includes('zira') ||
-      name.includes('samantha') ||
-      name.includes('susan') ||
-      name.includes('aria') ||
-      name.includes('victoria') ||
-      name.includes('jenny') ||
-      name.includes('jenny') ||
-      name.includes('samantha') ||
-      name.includes('zira')
-    );
-  });
-
-  if (femaleMatches.length) {
-    return femaleMatches[0].name;
-  }
-
-  return nextVoices[0].name;
+export const getReplyVoice = (text, voices, preferredVoice = null) => {
+  const language = /[\u0900-\u097f]/u.test(text) ? 'hi' : 'en';
+  const matches = (voice) => voice?.lang?.toLowerCase().split('-')[0] === language;
+  return {
+    lang: language === 'hi' ? 'hi-IN' : 'en-US',
+    voice: matches(preferredVoice) ? preferredVoice : voices.find((voice) => voice.default && matches(voice))
+      || voices.find(matches) || null,
+  };
 };
 
 export const toSpeechText = (text) => String(text || '')
@@ -72,19 +53,23 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
   const [autoSpeak, setAutoSpeak] = useState(defaultSettings.autoSpeak);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
+  const [playbackError, setPlaybackError] = useState('');
+  const utteranceRef = useRef(null);
+  const startTimer = useRef(null);
 
   const selectedVoice = useMemo(
-    () => voices.find((voice) => voice.name === selectedVoiceName) || voices[0] || null,
+    () => voices.find((voice) => voice.name === selectedVoiceName) || null,
     [selectedVoiceName, voices],
   );
 
   useEffect(() => {
-    const saved = getStoredSettings(storageKey, defaultSettings);
+    const saved = getStoredSettings(storageKey, {});
     setSelectedVoiceName(saved.voiceName || '');
     setRate(settings.speed ?? saved.rate ?? 1);
     setPitch(saved.pitch ?? 1);
     setVolume(saved.volume ?? 1);
-    setAutoSpeak(settings.autoSpeak ?? saved.autoSpeak ?? false);
+    const currentPreference = settings.autoSpeak ?? false;
+    setAutoSpeak(saved.profileAutoSpeak === currentPreference ? saved.autoSpeak ?? currentPreference : currentPreference);
     setInitializedKey(storageKey);
   }, [storageKey, settings.speed, settings.autoSpeak]);
 
@@ -97,9 +82,6 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
       const nextVoices = window.speechSynthesis?.getVoices?.() || [];
       setVoices(nextVoices);
 
-      if (!selectedVoiceName && nextVoices.length > 0) {
-        setSelectedVoiceName(pickPreferredVoice(nextVoices));
-      }
     };
 
     syncVoices();
@@ -108,14 +90,14 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     return () => {
       window.speechSynthesis?.removeEventListener?.('voiceschanged', syncVoices);
     };
-  }, [selectedVoiceName]);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || initializedKey !== storageKey) {
       return;
     }
 
-    window.localStorage.setItem(
+    try { window.localStorage.setItem(
       storageKey,
       JSON.stringify({
         voiceName: selectedVoiceName,
@@ -123,36 +105,49 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
         pitch,
         volume,
         autoSpeak,
+        profileAutoSpeak: settings.autoSpeak ?? false,
       }),
-    );
-  }, [selectedVoiceName, rate, pitch, volume, autoSpeak, storageKey, initializedKey]);
+    ); } catch { /* Playback still works when storage is unavailable. */ }
+  }, [selectedVoiceName, rate, pitch, volume, autoSpeak, settings.autoSpeak, storageKey, initializedKey]);
 
   useEffect(() => () => {
+    clearTimeout(startTimer.current);
+    if (!utteranceRef.current) return;
+    utteranceRef.current = null;
     window.speechSynthesis?.cancel?.();
   }, []);
 
   const speak = (text) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    if (!globalThis.speechSynthesis || !globalThis.SpeechSynthesisUtterance) {
+      setPlaybackError('Read aloud is unavailable in this browser.');
       return false;
     }
 
-    window.speechSynthesis.cancel();
+    stop();
 
     const cleanText = toSpeechText(text);
     if (!cleanText) return false;
 
     const utterance = new SpeechSynthesisUtterance(cleanText);
-    utterance.voice = selectedVoice || null;
+    const { voice, lang } = getReplyVoice(cleanText, window.speechSynthesis.getVoices(), selectedVoice);
+    utterance.voice = voice;
+    utterance.lang = voice?.lang || lang;
     utterance.rate = rate;
     utterance.pitch = pitch;
     utterance.volume = volume;
+    utteranceRef.current = utterance;
 
     utterance.onstart = () => {
+      if (utteranceRef.current !== utterance) return;
+      clearTimeout(startTimer.current);
       setIsSpeaking(true);
       setIsPaused(false);
     };
 
     utterance.onend = () => {
+      if (utteranceRef.current !== utterance) return;
+      clearTimeout(startTimer.current);
+      utteranceRef.current = null;
       setIsSpeaking(false);
       setIsPaused(false);
     };
@@ -165,12 +160,24 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
       setIsPaused(false);
     };
 
-    utterance.onerror = () => {
-      setIsSpeaking(false);
-      setIsPaused(false);
+    const playbackFailed = (message) => {
+      if (utteranceRef.current !== utterance) return;
+      stop();
+      setPlaybackError(message);
     };
-
-    window.speechSynthesis.speak(utterance);
+    utterance.onerror = ({ error }) => {
+      playbackFailed(error === 'not-allowed'
+        ? 'Tap “Read latest reply aloud” to allow playback.'
+        : 'The browser could not play this reply. Check your speech voice and audio output, then try again.');
+    };
+    startTimer.current = setTimeout(() => playbackFailed('Playback did not start. Tap “Read latest reply aloud” to try again.'), 5000);
+    try {
+      if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      playbackFailed('The browser could not start playback. Please try again.');
+      return false;
+    }
     return true;
   };
 
@@ -197,13 +204,13 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
   };
 
   const stop = () => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      return;
-    }
-
-    window.speechSynthesis.cancel();
+    clearTimeout(startTimer.current);
+    const hadUtterance = Boolean(utteranceRef.current);
+    utteranceRef.current = null;
+    if (hadUtterance) globalThis.speechSynthesis?.cancel();
     setIsSpeaking(false);
     setIsPaused(false);
+    setPlaybackError('');
   };
 
   return {
@@ -220,6 +227,7 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     setAutoSpeak,
     isSpeaking,
     isPaused,
+    playbackError,
     speak,
     pause,
     resume,
