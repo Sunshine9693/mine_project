@@ -1,30 +1,64 @@
 import { replyVoiceLanguage } from './voiceLanguage.js';
 
+const engines = new Map();
+let requestId = 0;
+
 const runVoiceWorker = (payload, signal, transfer = []) => new Promise((resolve, reject) => {
   if (signal.aborted) {
     reject(signal.reason);
     return;
   }
-  const worker = new Worker(new URL('./voiceWorker.js', import.meta.url), { type: 'module' });
+
+  const key = payload.mode.includes('transcribe') ? 'transcribe' : `speak-${payload.language}`;
+  let engine = engines.get(key);
+  if (!engine) {
+    const worker = new Worker(new URL('./voiceWorker.js', import.meta.url), { type: 'module' });
+    engine = { worker, pending: new Map() };
+    engines.set(key, engine);
+    worker.onmessage = ({ data }) => {
+      const request = engine.pending.get(data.id);
+      if (!request) return;
+      request.finish(data.failed ? new Error('The voice model could not process this request.') : null, data.result);
+    };
+    worker.onerror = () => {
+      if (engines.get(key) === engine) discardEngine(key, new Error('The voice model could not load.'));
+    };
+    worker.onmessageerror = worker.onerror;
+  }
+
+  const id = ++requestId;
   const finish = (error, result) => {
     clearTimeout(timeout);
     signal.removeEventListener('abort', abort);
-    worker.terminate();
+    engine.pending.delete(id);
     if (error) reject(error);
     else resolve(result);
   };
-  const abort = () => finish(signal.reason);
-  const failure = () => finish(new Error('The voice model could not load or process this request.'));
-  const timeout = setTimeout(failure, 240000);
+  const abort = () => discardEngine(key, signal.reason);
+  const timeout = setTimeout(() => discardEngine(key, new Error('Voice processing timed out.')), 240000);
   signal.addEventListener('abort', abort, { once: true });
-  worker.onmessage = ({ data }) => {
-    if (data.failed) failure();
-    else finish(null, data.result);
-  };
-  worker.onerror = failure;
-  worker.onmessageerror = failure;
-  worker.postMessage(payload, transfer);
+  engine.pending.set(id, { finish });
+  try {
+    engine.worker.postMessage({ ...payload, id }, transfer);
+  } catch (error) {
+    finish(error);
+  }
 });
+
+const discardEngine = (key, error) => {
+  const engine = engines.get(key);
+  if (!engine) return;
+  engines.delete(key);
+  engine.worker.terminate();
+  for (const request of [...engine.pending.values()]) request.finish(error);
+};
+
+export const releaseVoiceEngines = () => {
+  for (const key of [...engines.keys()]) discardEngine(key, new DOMException('Voice session closed.', 'AbortError'));
+};
+
+export const warmTranscription = (signal) => runVoiceWorker({ mode: 'warm-transcribe' }, signal);
+export const warmReplyVoice = (language, signal) => runVoiceWorker({ mode: 'warm-speak', language }, signal);
 
 export const transcribeRecording = async (audio, language, signal) => {
   // Whisper expects mono PCM at 16 kHz. OfflineAudioContext decodes and resamples the clip.

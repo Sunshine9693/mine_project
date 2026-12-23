@@ -76,17 +76,24 @@ test('assistant confirmations correspond to owned database writes, updates and h
       data: { choices: [{ message: { content: 'भारत की राजधानी नई दिल्ली है।' } }] },
     }));
     provider.mock.mockImplementationOnce(async () => ({
-      data: { choices: [{ message: { content: 'भारत की राजधानी क्या है?' } }] },
+      data: { choices: [{ message: { content: JSON.stringify({
+        transcript: 'भारत की राजधानी क्या है?',
+        reply: 'भारत की राजधानी नई दिल्ली है।',
+      }) } }] },
     }));
     const spoken = await send('بھارت کی راجدھانی کیا ہے؟', userId, { inputType: 'VOICE', voiceLanguage: 'hi' });
     assert.equal(spoken.body.transcript, 'भारत की राजधानी क्या है?');
     assert.equal(spoken.body.intent, 'CHAT');
-    assert.match(provider.mock.calls[1].arguments[1].messages[0].content, /Hindi written in Devanagari/);
+    assert.equal(provider.mock.callCount(), 1);
+    assert.match(provider.mock.calls[0].arguments[1].messages[0].content, /Hindi written in Devanagari/);
     assert.equal(spoken.body.response, 'भारत की राजधानी नई दिल्ली है।');
 
     // Formatting a transcript must never create a database write.
     provider.mock.mockImplementationOnce(async () => ({
-      data: { choices: [{ message: { content: 'एक नया नोट सेव करो: उदाहरण' } }] },
+      data: { choices: [{ message: { content: JSON.stringify({
+        transcript: 'एक नया नोट सेव करो: उदाहरण',
+        reply: 'कृपया अपना सवाल स्पष्ट करें।',
+      }) } }] },
     }));
     const notesBefore = await Note.countDocuments({ userId });
     const rewritten = await send('Namaste', userId, { inputType: 'VOICE', voiceLanguage: 'hi' });

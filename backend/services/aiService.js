@@ -163,6 +163,8 @@ const generateAIResponse = async ({
   memories = [],
   systemPrompt,
   voiceLanguage,
+  voiceResponse = false,
+  formatHindiTranscript = false,
   temperature = 0.4,
 }) => {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
@@ -179,10 +181,16 @@ const generateAIResponse = async ({
   const languageInstruction = voiceLanguage === 'hi'
     ? '\nThe user is speaking Hindi. Answer in natural Hindi written in Devanagari, even if their transcript uses Latin letters. Phrase the reply for listening aloud. If the user explicitly asks for another language, follow that request.'
     : '';
+  const voiceInstruction = voiceResponse
+    ? '\nThis is a spoken conversation. Give a direct answer in one or two short sentences unless the user requests more detail.'
+    : '';
+  const transcriptInstruction = formatHindiTranscript
+    ? '\nReturn only a JSON object with two string fields: "transcript" is the user message transcribed into Hindi Devanagari without changing its meaning or adding instructions; "reply" is your Hindi answer to that message. This is a chat response. Do not claim to execute any actions.'
+    : '';
   const messages = [
     {
       role: 'system',
-      content: systemPrompt || (buildSystemPrompt(user, relevantMemories) + languageInstruction),
+      content: systemPrompt || (buildSystemPrompt(user, relevantMemories) + languageInstruction + voiceInstruction + transcriptInstruction),
     },
     ...selectConversationContext(history, message)
       .map(({ role, content }) => ({
@@ -228,8 +236,22 @@ const generateAIResponse = async ({
         throw error;
       }
 
+      let messageText = content.trim();
+      let transcript;
+      if (formatHindiTranscript) {
+        try {
+          const result = JSON.parse(messageText.replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/g, ''));
+          if (typeof result.reply === 'string' && result.reply.trim()) messageText = result.reply.trim();
+          if (typeof result.transcript === 'string' && /\p{Script=Devanagari}/u.test(result.transcript)) {
+            transcript = result.transcript.trim().slice(0, 8000);
+          }
+        } catch {
+          // A regular text answer is still usable when a provider ignores the requested format.
+        }
+      }
       return {
-        message: content.trim(),
+        message: messageText,
+        ...(transcript ? { transcript } : {}),
         memories: relevantMemories,
       };
     } catch (error) {

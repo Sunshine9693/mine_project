@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { synthesizeReply } from '../services/localVoice.js';
+import { synthesizeReply, warmReplyVoice } from '../services/localVoice.js';
 import { replyVoiceLanguage } from '../services/voiceLanguage.js';
 
 const STORAGE_KEY = 'aura-voice-settings';
@@ -154,6 +154,13 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     setPlaybackError('');
   };
 
+  const prepareReplyVoice = (language) => {
+    const target = language === 'hi' ? 'hi' : 'en';
+    const installed = globalThis.speechSynthesis?.getVoices() || [];
+    if (installed.some((voice) => voice.lang?.toLowerCase().startsWith(target))) return;
+    warmReplyVoice(target, new AbortController().signal).catch(() => {});
+  };
+
   const speakLocally = async (text) => {
     const context = audioContext.current;
     if (!context || context.state !== 'running') {
@@ -233,7 +240,7 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
       stop();
     };
     utterance.onerror = useFallback;
-    startTimer.current = setTimeout(useFallback, 4500);
+    startTimer.current = setTimeout(useFallback, 1800);
     try {
       if (synthesis.paused) synthesis.resume();
       synthesis.speak(utterance);
@@ -259,6 +266,7 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     playbackError,
     speak,
     preparePlayback,
+    prepareReplyVoice,
     stop,
   };
 };

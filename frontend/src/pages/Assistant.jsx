@@ -12,6 +12,7 @@ import ChatInput from '../components/ChatInput';
 import InformationResult from '../components/InformationResult';
 import { useAuth } from '../context/AuthContext';
 import { sendAssistantRequest } from '../services/assistantClient';
+import { warmTranscription, releaseVoiceEngines } from '../services/localVoice';
 
 const Assistant = () => {
   const navigate = useNavigate();
@@ -38,8 +39,16 @@ const Assistant = () => {
     if (log) log.scrollTop = log.scrollHeight;
   }, [messages.length]);
   const sendingRef = useRef(false);
+  useEffect(() => {
+    const request = new AbortController();
+    warmTranscription(request.signal).catch(() => {});
+    return () => { request.abort(); releaseVoiceEngines(); };
+  }, []);
   const { supported, phase, error: recordingError, start, cancel } = useVoiceRecording({
-    onTranscript: ({ text, language }) => sendMessageToAI(text, 'VOICE', language),
+    onTranscript: ({ text, language }) => {
+      prepareReplyVoice(language);
+      sendMessageToAI(text, 'VOICE', language);
+    },
     language: user?.assistantSettings?.recognitionLanguage,
   });
   const isListening = phase === 'recording';
@@ -60,6 +69,7 @@ const Assistant = () => {
     playbackError,
     isPreparingAudio,
     preparePlayback,
+    prepareReplyVoice,
     setAutoSpeak,
     speak,
     stop,
