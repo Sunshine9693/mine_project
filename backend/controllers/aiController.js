@@ -383,16 +383,6 @@ exports.chat = async (req, res) => {
       ? 'hi' : undefined;
     const intent = detectIntent(message);
     const handler = getIntentHandler(intent);
-    if (voiceLanguage === 'hi' && handler === 'chat' && !/\p{Script=Devanagari}/u.test(message)) {
-      // Whisper can recognize spoken Hindi while spelling it in Latin or Urdu script.
-      // Formatting that transcript must never turn a chat into a database action.
-      try {
-        const transcript = normalizeText((await translate(message, 'hi')).translatedText);
-        if (/\p{Script=Devanagari}/u.test(transcript)) message = transcript;
-      } catch (error) {
-        console.warn('[AURA Hindi Transcript]', error.code || 'UNAVAILABLE');
-      }
-    }
     const conversation = await ensureConversation({ conversationId: req.body.conversationId, userId, message });
     activeConversation = conversation;
     const history = conversation.messages.map(({ role, content, type }) => ({ role, content, type }));
@@ -413,7 +403,16 @@ exports.chat = async (req, res) => {
           User.findById(userId).select('name preferences assistantSettings').lean(),
           Memory.find({ userId }).sort({ updatedAt: -1 }).limit(50).lean(),
         ]);
-        const aiResult = await generateAIResponse({ message, history, user: user || {}, memories, voiceLanguage });
+        const aiResult = await generateAIResponse({
+          message, history, user: user || {}, memories, voiceLanguage,
+          voiceResponse: inputType === 'VOICE',
+          formatHindiTranscript: voiceLanguage === 'hi' && !/\p{Script=Devanagari}/u.test(message),
+        });
+        if (aiResult.transcript) {
+          // Formatting a chat transcript must never route it again as a database action.
+          message = normalizeText(aiResult.transcript);
+          conversation.messages[conversation.messages.length - 1].content = message;
+        }
         result = memoryResponse('CHAT', aiResult.message, null);
       }
     } else if (handler === 'productivity') {

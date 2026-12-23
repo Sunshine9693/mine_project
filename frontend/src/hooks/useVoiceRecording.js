@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { transcribeRecording } from '../services/localVoice';
 
 const MAX_RECORDING_MS = 30000;
-const PAUSE_AFTER_SPEECH_MS = 1900;
+const PAUSE_AFTER_SPEECH_MS = 850;
 const SPEECH_LEVEL = 0.006;
 const FORMATS = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
