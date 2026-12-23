@@ -224,7 +224,7 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     utteranceRef.current = utterance;
     setIsPreparingAudio(true);
 
-    const useFallback = () => {
+    const playFallback = () => {
       if (utteranceRef.current !== utterance) return;
       stop();
       speakLocally(cleanText);
@@ -239,13 +239,13 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
       if (utteranceRef.current !== utterance) return;
       stop();
     };
-    utterance.onerror = useFallback;
-    startTimer.current = setTimeout(useFallback, 1800);
+    utterance.onerror = playFallback;
+    startTimer.current = setTimeout(playFallback, 1800);
     try {
       if (synthesis.paused) synthesis.resume();
       synthesis.speak(utterance);
     } catch {
-      useFallback();
+      playFallback();
     }
   };
 
