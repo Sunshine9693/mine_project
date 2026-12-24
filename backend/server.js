@@ -406,6 +406,7 @@ app.get('/api/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
     service: 'AURA API',
+    ...(process.env.RENDER_GIT_COMMIT ? { version: process.env.RENDER_GIT_COMMIT } : {}),
   });
 });
 

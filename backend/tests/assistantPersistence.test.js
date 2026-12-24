@@ -88,6 +88,32 @@ test('assistant confirmations correspond to owned database writes, updates and h
     assert.match(provider.mock.calls[0].arguments[1].messages[0].content, /Hindi written in Devanagari/);
     assert.equal(spoken.body.response, 'भारत की राजधानी नई दिल्ली है।');
 
+    // Live providers can ignore the JSON format and answer in Urdu script.
+    // Correct both strings without running commands from the corrected transcript.
+    const callsBeforeRepair = provider.mock.callCount();
+    provider.mock.mockImplementation(async (_url, request) => {
+      const translating = request.messages[0].content.includes('professional translator');
+      const question = translating && JSON.parse(request.messages.at(-1).content).text === 'بھارت کی راجدھانی کیا ہے؟';
+      return { data: { choices: [{ message: { content: translating
+        ? (question ? 'भारत की राजधानी क्या है?' : 'भारत की राजधानी नई दिल्ली है।')
+        : 'بھارت کی راجدھانی نئی دہلی ہے۔' } }] } };
+    });
+    const repaired = await send('بھارت کی راجدھانی کیا ہے؟', userId, { inputType: 'VOICE', voiceLanguage: 'hi' });
+    assert.equal(repaired.status, 200);
+    assert.equal(repaired.body.transcript, 'भारत की राजधानी क्या है?');
+    assert.equal(repaired.body.response, 'भारत की राजधानी नई दिल्ली है।');
+    assert.equal(provider.mock.callCount() - callsBeforeRepair, 3);
+    const repairedHistory = await Conversation.findById(conversationId);
+    assert.equal(repairedHistory.messages.at(-2).content, repaired.body.transcript);
+    assert.equal(repairedHistory.messages.at(-1).content, repaired.body.response);
+
+    provider.mock.mockImplementation(async () => ({
+      data: { choices: [{ message: { content: 'بھارت کی راجدھانی نئی دہلی ہے۔' } }] },
+    }));
+    const failedRepair = await send('Namaste', userId, { inputType: 'VOICE', voiceLanguage: 'hi' });
+    assert.equal(failedRepair.status, 502);
+    assert.equal((await Conversation.findById(conversationId)).messages.length, repairedHistory.messages.length);
+
     // Formatting a transcript must never create a database write.
     provider.mock.mockImplementationOnce(async () => ({
       data: { choices: [{ message: { content: JSON.stringify({
