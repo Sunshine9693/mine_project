@@ -49,6 +49,14 @@ test('world time resolves city names regardless of capitalization or surrounding
   assert.throws(() => getTime('Unknown QA city'), { code: 'INVALID_TIMEZONE', status: 400 });
 });
 
+test('unit conversion rejects missing numeric inputs without converting them to zero', () => {
+  for (const value of ['', '  ', null, undefined, true, [], {}]) {
+    assert.throws(() => convertUnit(value, 'meter', 'kilometer'), { code: 'UNIT_VALUE_INVALID', status: 400 });
+  }
+  assert.equal(convertUnit(0, 'meter', 'kilometer'), 0);
+  assert.equal(convertUnit(-40, 'celsius', 'fahrenheit'), -40);
+});
+
 test('normalizes common weather city inputs', () => {
   assert.equal(normalizeCity('can you tell me the weather of Patna today?'), 'Patna');
   assert.equal(normalizeCity('weather of Patna'), 'Patna');
