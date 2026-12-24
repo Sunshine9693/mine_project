@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { transcribeRecording } from '../services/localVoice';
+import { transcribeRecording, warmTranscription } from '../services/localVoice';
+import { startEnglishRecognition } from '../services/englishRecognition.js';
 
 const MAX_RECORDING_MS = 30000;
-const PAUSE_AFTER_SPEECH_MS = 850;
+const PAUSE_AFTER_SPEECH_MS = 650;
 const SPEECH_LEVEL = 0.006;
 const FORMATS = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
@@ -30,6 +31,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
   callback.current = onTranscript;
   const [phase, setPhase] = useState('idle');
   const [error, setError] = useState('');
+  const [liveTranscript, setLiveTranscript] = useState('');
   const supported = Boolean(globalThis.isSecureContext && globalThis.navigator?.mediaDevices?.getUserMedia
     && globalThis.MediaRecorder && globalThis.OfflineAudioContext && globalThis.Worker);
 
@@ -38,6 +40,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     if (!session) return;
     active.current = null;
     session.request.abort();
+    session.recognition?.cancel();
     if (session.recorder?.state === 'recording') session.recorder.stop();
     release(session);
   }, []);
@@ -48,6 +51,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     cancelSession();
     setPhase('idle');
     setError('');
+    setLiveTranscript('');
   }, [cancelSession]);
 
   const finish = () => {
@@ -56,6 +60,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     clearTimeout(session.timer);
     setPhase('transcribing');
     clearInterval(session.levelTimer);
+    session.nativeResult = session.recognition?.finish();
     session.recorder.stop();
   };
 
@@ -90,6 +95,7 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     const session = { request: new AbortController() };
     active.current = session;
     setError('');
+    setLiveTranscript('');
     setPhase('requesting');
     try {
       try {
@@ -100,7 +106,9 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
       } catch {
         // Some browsers can record even when Web Audio is unavailable.
       }
-      session.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      session.stream = await navigator.mediaDevices.getUserMedia({ audio: {
+        echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+      } });
       if (active.current !== session) {
         release(session);
         return;
@@ -124,17 +132,21 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
         try {
           const type = (recorder.mimeType || chunks[0]?.type || '').split(';')[0];
           const audio = new Blob(chunks, { type });
-          if (!audio.size) {
+          const nativeText = await session.nativeResult;
+          session.recognition?.cancel();
+          if (!nativeText && !audio.size) {
             setError('No audio was recorded. Please try again.');
             return;
           }
-          const transcript = await transcribeRecording(audio, language, session.request.signal);
+          const transcript = nativeText ? { text: nativeText, language: 'en' }
+            : await transcribeRecording(audio, 'en', session.request.signal);
           if (active.current !== session) return;
           if (transcript.text) callback.current(transcript);
           else setError('No speech was detected. Speak clearly and try again.');
         } catch {
           if (active.current === session) setError('Voice transcription failed. Check your connection for the first voice model download and try again.');
         } finally {
+          session.recognition?.cancel();
           if (active.current === session) {
             active.current = null;
             setPhase('idle');
@@ -142,6 +154,12 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
         }
       };
       recorder.start();
+      session.recognition = startEnglishRecognition({
+        locale: language,
+        onFinal: finish,
+        onUnavailable: () => warmTranscription(session.request.signal).catch(() => {}),
+        onInterim: (text) => { if (active.current === session) setLiveTranscript(text); },
+      });
       session.timer = setTimeout(finish, MAX_RECORDING_MS);
       monitorSpeech(session);
       setPhase('recording');
@@ -154,5 +172,5 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
     }
   };
 
-  return { supported, phase, error, start, cancel };
+  return { supported, phase, error, liveTranscript, start, cancel };
 };

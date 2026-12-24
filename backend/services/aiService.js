@@ -180,7 +180,9 @@ const generateAIResponse = async ({
 
   const languageInstruction = voiceLanguage === 'hi'
     ? '\nThe user is speaking Hindi. Answer in natural Hindi written in Devanagari, even if their transcript uses Latin letters. Phrase the reply for listening aloud. If the user explicitly asks for another language, follow that request.'
-    : '';
+    : voiceLanguage === 'en'
+      ? '\nThis voice conversation is in English. Reply in clear, natural English. Do not switch to Hindi or Urdu based on earlier conversation history.'
+      : '';
   const voiceInstruction = voiceResponse
     ? '\nThis is a spoken conversation. Give a direct answer in one or two short sentences unless the user requests more detail.'
     : '';

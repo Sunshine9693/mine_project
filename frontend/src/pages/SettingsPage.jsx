@@ -34,9 +34,8 @@ const defaultProfile = (user = {}) => ({
     autoSpeak: Boolean(user.assistantSettings?.autoSpeak),
     assistantName: user.assistantSettings?.assistantName || 'AURA',
     responseStyle: user.assistantSettings?.responseStyle || 'friendly',
-    recognitionLanguage: !user.assistantSettings?.recognitionLanguage || user.assistantSettings.recognitionLanguage === 'en-US'
-      ? 'auto'
-      : user.assistantSettings.recognitionLanguage,
+    recognitionLanguage: /^en-(US|GB|IN|AU|CA)$/i.test(user.assistantSettings?.recognitionLanguage || '')
+      ? user.assistantSettings.recognitionLanguage : 'en-IN',
   },
 });
 
@@ -386,12 +385,18 @@ const SettingsPage = () => {
 
                   <label className="space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Recognition language</span>
-                    <input
+                    <select
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition"
                       value={form.assistantSettings.recognitionLanguage}
-                      placeholder="auto"
                       onChange={(e) => updateAssistant('recognitionLanguage', e.target.value)}
-                    />
+                    >
+                      <option value="en-IN">English (India)</option>
+                      <option value="en-US">English (United States)</option>
+                      <option value="en-GB">English (United Kingdom)</option>
+                      <option value="en-AU">English (Australia)</option>
+                      <option value="en-CA">English (Canada)</option>
+                    </select>
+                    <span className="block text-xs text-aura-text-secondary">Your browser may send speech to its online recognition service. If unavailable, AURA uses on-device English recognition.</span>
                   </label>
                 </div>
               </section>

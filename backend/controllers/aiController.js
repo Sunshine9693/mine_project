@@ -379,8 +379,10 @@ exports.chat = async (req, res) => {
 
     const userId = req.user.id;
     const inputType = req.body.inputType === 'VOICE' ? 'VOICE' : 'TEXT';
-    const voiceLanguage = inputType === 'VOICE' && (req.body.voiceLanguage === 'hi' || /\p{Script=Devanagari}/u.test(message))
-      ? 'hi' : undefined;
+    const voiceLanguage = inputType === 'VOICE'
+      ? (req.body.voiceLanguage === 'en' ? 'en'
+        : req.body.voiceLanguage === 'hi' || /\p{Script=Devanagari}/u.test(message) ? 'hi' : undefined)
+      : undefined;
     const intent = detectIntent(message);
     const handler = getIntentHandler(intent);
     const conversation = await ensureConversation({ conversationId: req.body.conversationId, userId, message });

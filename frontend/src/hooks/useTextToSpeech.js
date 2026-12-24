@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { synthesizeReply, warmReplyVoice } from '../services/localVoice.js';
-import { replyVoiceLanguage } from '../services/voiceLanguage.js';
+import { getReplyVoice, isFemaleVoice } from '../services/replyVoice.js';
+export { getReplyVoice } from '../services/replyVoice.js';
 
 const STORAGE_KEY = 'aura-voice-settings';
 
@@ -23,16 +24,6 @@ const getStoredSettings = (storageKey, defaults) => {
   } catch {
     return defaults;
   }
-};
-
-export const getReplyVoice = (text, voices, preferredVoice = null) => {
-  const language = replyVoiceLanguage(text);
-  const matches = (voice) => voice?.lang?.toLowerCase().split('-')[0] === language;
-  return {
-    lang: language === 'hi' ? 'hi-IN' : 'en-US',
-    voice: matches(preferredVoice) ? preferredVoice : voices.find((voice) => voice.default && matches(voice))
-      || voices.find(matches) || null,
-  };
 };
 
 export const toSpeechText = (text) => String(text || '')
@@ -63,7 +54,7 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
   const audioSource = useRef(null);
 
   const selectedVoice = useMemo(
-    () => voices.find((voice) => voice.name === selectedVoiceName) || null,
+    () => getReplyVoice('', voices, voices.find((voice) => voice.name === selectedVoiceName)).voice,
     [selectedVoiceName, voices],
   );
 
@@ -154,11 +145,10 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     setPlaybackError('');
   };
 
-  const prepareReplyVoice = (language) => {
-    const target = language === 'hi' ? 'hi' : 'en';
+  const prepareReplyVoice = () => {
     const installed = globalThis.speechSynthesis?.getVoices() || [];
-    if (globalThis.SpeechSynthesisUtterance && installed.some((voice) => voice.lang?.toLowerCase().startsWith(target))) return;
-    warmReplyVoice(target, new AbortController().signal).catch(() => {});
+    if (globalThis.SpeechSynthesisUtterance && installed.some((voice) => /^en[-_]/i.test(voice.lang) && isFemaleVoice(voice))) return;
+    warmReplyVoice('en', new AbortController().signal).catch(() => {});
   };
 
   const speakLocally = async (text) => {
