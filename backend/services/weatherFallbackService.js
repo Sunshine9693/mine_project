@@ -3,6 +3,7 @@ const axios = require('axios');
 const USER_AGENT = 'AURA-weather/1.0 (https://github.com/Sunshine9693/mine_project)';
 const places = new Map();
 const pendingPlaces = new Map();
+const geocodeFailures = new Map();
 let geocodeQueue = Promise.resolve();
 let nextGeocodeAt = 0;
 const failure = (message, status = 502) => Object.assign(new Error(message), {
@@ -29,19 +30,52 @@ const locate = async (query) => {
     const wait = Math.max(0, nextGeocodeAt - Date.now());
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
     nextGeocodeAt = Date.now() + 1000;
-    const { data } = await axios.get('https://photon.komoot.io/api/', {
-      params: { q: name, limit: 3, lang: 'en', osm_tag: 'place' },
-      headers: { 'User-Agent': USER_AGENT }, timeout: 5000,
-    });
-    const aliases = { calcutta: 'kolkata', bangalore: 'bengaluru', bombay: 'mumbai' };
-    const requested = cityKey(name.split(',')[0]);
-    const match = data?.features?.find((item) => {
-      const found = cityKey(item.properties?.name || '');
-      return found && (requested === found || aliases[requested] === found || requested.startsWith(`${found} `));
-    });
-    const [longitude, latitude] = match?.geometry?.coordinates || [];
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) throw failure('City not found. Try adding the country name.', 404);
-    const place = { name: match.properties.name, country: match.properties.country || '', latitude, longitude, geocodingProvider: 'Photon' };
+    let place, lastError;
+    const providers = [
+      ['Open-Meteo', async () => {
+        const { data } = await axios.get('https://geocoding-api.open-meteo.com/v1/search', {
+          params: { name, count: 1, language: 'en', format: 'json' },
+          headers: { 'User-Agent': USER_AGENT }, timeout: 5000,
+        });
+        const item = data?.results?.[0];
+        if (!item) throw failure('City not found. Try adding the country name.', 404);
+        return { ...item, geocodingProvider: 'Open-Meteo' };
+      }],
+      ['Photon', async () => {
+        const { data } = await axios.get('https://photon.komoot.io/api/', {
+          params: { q: name, limit: 3, lang: 'en', osm_tag: 'place' },
+          headers: { 'User-Agent': USER_AGENT }, timeout: 5000,
+        });
+        const aliases = { calcutta: 'kolkata', bangalore: 'bengaluru', bombay: 'mumbai' };
+        const requested = cityKey(name.split(',')[0]);
+        const match = data?.features?.find((item) => {
+          const found = cityKey(item.properties?.name || '');
+          return found && (requested === found || aliases[requested] === found || requested.startsWith(`${found} `));
+        });
+        const [longitude, latitude] = match?.geometry?.coordinates || [];
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) throw failure('City not found. Try adding the country name.', 404);
+        return { name: match.properties.name, country: match.properties.country || '', latitude, longitude, geocodingProvider: 'Photon' };
+      }],
+    ];
+    // Geocoding and forecasts use independent endpoints and independent quotas.
+    for (const [provider, lookup] of providers) {
+      const cooldown = geocodeFailures.get(provider);
+      if (cooldown?.until > Date.now()) { lastError = cooldown.error; continue; }
+      try {
+        place = await lookup();
+        if (!Number.isFinite(place.latitude) || !Number.isFinite(place.longitude) || Math.abs(place.latitude) > 90 || Math.abs(place.longitude) > 180) throw failure('Location lookup returned invalid coordinates.');
+        geocodeFailures.delete(provider); break;
+      } catch (error) {
+        place = null;
+        if (error.status === 404) throw error;
+        lastError = error;
+        const retry = error.response?.headers?.['retry-after'];
+        const seconds = Number(retry);
+        const retryAt = retry && !Number.isFinite(seconds) ? Date.parse(retry) : Date.now() + (Number.isFinite(seconds) ? seconds * 1000 : 0);
+        geocodeFailures.set(provider, { error, until: Math.max(Date.now() + (error.response?.status === 429 ? 300000 : 30000), retryAt || 0) });
+      }
+    }
+    if (!place) throw lastError || failure('Location lookup is temporarily unavailable.');
     places.set(key, { place, until: Date.now() + 7 * 86400000 });
     if (places.size > 128) places.delete(places.keys().next().value);
     return place;
@@ -97,4 +131,4 @@ const getFallbackWeather = async (query) => {
   }
 };
 
-module.exports = { getFallbackWeather };
+module.exports = { getFallbackWeather, locateWeather: locate };

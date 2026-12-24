@@ -57,7 +57,7 @@ test('rate-limited public weather fails over, caches results and skips that prov
   assert.deepEqual(await getWeather('HYDERABAD'), first);
   const second = await getWeather('Kolkata');
   assert.equal(second.city, 'Kolkata'); assert.equal(second.latitude, 22);
-  assert.equal(primary, 1); assert.equal(lookups, 2); assert.equal(weather, 2);
+  assert.equal(primary, 2); assert.equal(lookups, 2); assert.equal(weather, 2);
 });
 
 test('backup reuses resolved coordinates when only the primary forecast is rate limited', async (t) => {
@@ -71,6 +71,24 @@ test('backup reuses resolved coordinates when only the primary forecast is rate 
   };
   assert.equal((await getWeather('Kolkata')).provider, 'wttr.in');
   assert.equal(calls, 3);
+});
+
+test('a forecast cooldown keeps geocoding available for a different city', async (t) => {
+  setup(t); delete process.env.WEATHER_API_KEY;
+  let forecasts = 0, geocodes = 0;
+  axios.get = async (url, options) => {
+    if (url.includes('geocoding-api')) {
+      geocodes++;
+      return { data: { results: [{ name: options.params.name, country: 'India', latitude: options.params.name === 'Hyderabad' ? 17 : 22, longitude: 78 }] } };
+    }
+    if (url.includes('api.open-meteo')) { forecasts++; throw { response: { status: 429 }, message: 'Rate limited' }; }
+    assert.match(url, /^https:\/\/wttr\.in\//);
+    return backup(url.includes('17.000') ? 17 : 22, 78);
+  };
+  assert.equal((await getWeather('Hyderabad')).city, 'Hyderabad');
+  assert.equal((await getWeather('Kolkata')).city, 'Kolkata');
+  assert.equal(forecasts, 1);
+  assert.equal(geocodes, 2);
 });
 
 test('unknown locations never use wttr city/IP default weather', async (t) => {

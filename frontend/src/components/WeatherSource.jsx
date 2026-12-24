@@ -13,6 +13,7 @@ export default function WeatherSource({ weather }) {
   return <div className="mt-3 text-xs text-aura-text-secondary">
     Weather data: <a className="underline" href={provider[1]} target="_blank" rel="noopener noreferrer">{provider[0]}</a>
     {weather.geocodingProvider === 'Photon' && <> · Location: <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></>}
+    {weather.geocodingProvider === 'Open-Meteo' && <> · Location: <a className="underline" href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a></>}
     {fetched && Number.isFinite(fetched.getTime()) && <span className="block mt-1">Retrieved {fetched.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}
   </div>;
 }

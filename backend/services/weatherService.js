@@ -1,6 +1,6 @@
 const axios = require('axios');
 const { getOpenWeather } = require('./openWeatherService');
-const { getFallbackWeather } = require('./weatherFallbackService');
+const { getFallbackWeather, locateWeather } = require('./weatherFallbackService');
 
 const cache = new Map();
 const CACHE_MS = 10 * 60 * 1000;
@@ -150,20 +150,7 @@ const fetchWeather = async (cityOrLocation, userLocation = null) => {
       console.log('[AURA Weather] Using explicit coordinates:', { latitude, longitude });
     } else if (normalizedCity) {
       console.log('[AURA Weather] Geocoding city request:', normalizedCity);
-      const geoResponse = await axios.get(
-        'https://geocoding-api.open-meteo.com/v1/search',
-        {
-          params: {
-            name: normalizedCity,
-            count: 1,
-            language: 'en',
-            format: 'json',
-          },
-          timeout: 6000,
-        }
-      );
-
-      location = geoResponse.data?.results?.[0];
+      location = await locateWeather(normalizedCity);
 
       console.log('[AURA Weather] Geocoded location result:', location ? {
         name: location.name,
@@ -373,6 +360,7 @@ const getWeather = async (cityOrLocation, userLocation = null) => {
         if (cooldown?.until > Date.now()) { lastError = cooldown.error; continue; }
         try { value = await fetch(); providerFailures.delete(provider); break; }
         catch (error) {
+          if (error.status === 404) throw error;
           lastError = error;
           resolvedLocation = error.weatherLocation || resolvedLocation;
           markProviderFailure(provider, error);
