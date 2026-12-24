@@ -157,7 +157,7 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
   const prepareReplyVoice = (language) => {
     const target = language === 'hi' ? 'hi' : 'en';
     const installed = globalThis.speechSynthesis?.getVoices() || [];
-    if (installed.some((voice) => voice.lang?.toLowerCase().startsWith(target))) return;
+    if (globalThis.SpeechSynthesisUtterance && installed.some((voice) => voice.lang?.toLowerCase().startsWith(target))) return;
     warmReplyVoice(target, new AbortController().signal).catch(() => {});
   };
 

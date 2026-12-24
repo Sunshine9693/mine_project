@@ -408,6 +408,28 @@ exports.chat = async (req, res) => {
           voiceResponse: inputType === 'VOICE',
           formatHindiTranscript: voiceLanguage === 'hi' && !/\p{Script=Devanagari}/u.test(message),
         });
+        if (voiceLanguage === 'hi') {
+          // Some providers ignore the combined JSON instruction. Repair only those
+          // responses, without routing the translated transcript as a new command.
+          const [transcript, reply] = await Promise.all([
+            !aiResult.transcript && !/\p{Script=Devanagari}/u.test(message)
+              ? translate(message, 'hi').then((value) => value.translatedText) : null,
+            /\p{Script=Arabic}/u.test(aiResult.message)
+              ? translate(aiResult.message, 'hi').then((value) => value.translatedText) : null,
+          ]);
+          if (transcript) {
+            if (!/\p{Script=Devanagari}/u.test(transcript)) {
+              throw Object.assign(new Error('Hindi transcription could not be normalized.'), { code: 'AI_INVALID_RESPONSE' });
+            }
+            aiResult.transcript = transcript;
+          }
+          if (reply) {
+            if (!/\p{Script=Devanagari}/u.test(reply) || /\p{Script=Arabic}/u.test(reply)) {
+              throw Object.assign(new Error('Hindi reply could not be normalized.'), { code: 'AI_INVALID_RESPONSE' });
+            }
+            aiResult.message = reply;
+          }
+        }
         if (aiResult.transcript) {
           // Formatting a chat transcript must never route it again as a database action.
           message = normalizeText(aiResult.transcript);
