@@ -17,6 +17,7 @@ import {
 import GlassCard from '../components/GlassCard';
 import api from '../services/api';
 import { getBrowserWeather } from '../services/weatherClient';
+import { parseUtilityNumber } from '../services/utilityNumber.js';
 
 const utilityDefinitions = [
   {
@@ -176,7 +177,19 @@ const UtilitiesPage = () => {
     setSearchParams({ tool: toolKey });
   };
 
+  const changeCurrency = (patch) => {
+    setCurrencyForm((previous) => ({ ...previous, ...patch }));
+    setCurrencyResult(null);
+    updateStatus('currency', { error: '' });
+  };
+  const changeUnit = (patch) => {
+    setUnitForm((previous) => ({ ...previous, ...patch }));
+    setUnitResult(null);
+    updateStatus('unit', { error: '' });
+  };
+
   const handleCalculator = async () => {
+    if (statuses.calculator.loading) return;
     setCalculatorResult(null);
     const expression = String(calculatorExpression || '').trim();
     if (!expression) {
@@ -197,8 +210,10 @@ const UtilitiesPage = () => {
   };
 
   const handleCurrency = async () => {
-    const amount = Number(currencyForm.amount);
-    if (!Number.isFinite(amount)) {
+    if (statuses.currency.loading) return;
+    setCurrencyResult(null);
+    const amount = parseUtilityNumber(currencyForm.amount);
+    if (amount === null) {
       updateStatus('currency', { error: 'Please enter a valid amount.' });
       return;
     }
@@ -220,8 +235,10 @@ const UtilitiesPage = () => {
   };
 
   const handleUnitConvert = async () => {
-    const value = Number(unitForm.value);
-    if (!Number.isFinite(value)) {
+    if (statuses.unit.loading) return;
+    setUnitResult(null);
+    const value = parseUtilityNumber(unitForm.value);
+    if (value === null) {
       updateStatus('unit', { error: 'Please enter a valid numeric value.' });
       return;
     }
@@ -243,6 +260,7 @@ const UtilitiesPage = () => {
   };
 
   const handleWeather = async () => {
+    if (statuses.weather.loading) return;
     setWeatherResult(null);
     const city = String(weatherCity || '').trim();
     if (!city) {
@@ -269,6 +287,8 @@ const UtilitiesPage = () => {
   };
 
   const handleTime = async () => {
+    if (statuses.time.loading) return;
+    setTimeResult(null);
     const city = String(timeCity || '').trim();
     const timezone = city;
 
@@ -290,6 +310,7 @@ const UtilitiesPage = () => {
 
   const handleTranslation = async () => {
     if (translationInFlightRef.current) return;
+    setTranslationResult(null);
     const text = String(translationText || '');
     if (!text.trim()) {
       updateStatus('translator', { error: 'Please enter text to translate.' });
@@ -361,7 +382,7 @@ const UtilitiesPage = () => {
 
     if (status.loading) {
       return (
-        <div className="flex items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-700">
+        <div role="status" className="flex items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-700">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading live result...
         </div>
@@ -370,7 +391,7 @@ const UtilitiesPage = () => {
 
     if (status.error) {
       return (
-        <div className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div role="alert" className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{status.error}</span>
         </div>
@@ -442,13 +463,16 @@ const UtilitiesPage = () => {
                 <label className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">Expression</label>
                 <input
                   value={calculatorExpression}
-                  onChange={(event) => setCalculatorExpression(event.target.value)}
+                  aria-label="Expression"
+                  disabled={statuses.calculator.loading}
+                  onChange={(event) => { setCalculatorExpression(event.target.value); setCalculatorResult(null); updateStatus('calculator', { error: '' }); }}
                   placeholder="25 * 8"
                   className="glass-input w-full rounded-2xl border border-white/70 px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-violet-300"
                 />
               </div>
               <button
                 onClick={handleCalculator}
+                disabled={statuses.calculator.loading}
                 className="btn-gradient-purple rounded-2xl px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95"
               >
                 Calculate
@@ -482,7 +506,9 @@ const UtilitiesPage = () => {
                 <input
                   type="number"
                   value={currencyForm.amount}
-                  onChange={(event) => setCurrencyForm((previous) => ({ ...previous, amount: event.target.value }))}
+                  aria-label="Amount"
+                  disabled={statuses.currency.loading}
+                  onChange={(event) => changeCurrency({ amount: event.target.value })}
                   className="glass-input w-full rounded-2xl border border-white/70 px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-violet-300"
                 />
               </div>
@@ -490,7 +516,9 @@ const UtilitiesPage = () => {
                 <label className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">From</label>
                 <select
                   value={currencyForm.from}
-                  onChange={(event) => setCurrencyForm((previous) => ({ ...previous, from: event.target.value }))}
+                  aria-label="From currency"
+                  disabled={statuses.currency.loading}
+                  onChange={(event) => changeCurrency({ from: event.target.value })}
                   className="glass-input w-full rounded-2xl border border-white/70 px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-violet-300"
                 >
                   {currencyOptions.map((currency) => (
@@ -502,7 +530,9 @@ const UtilitiesPage = () => {
                 <label className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">To</label>
                 <select
                   value={currencyForm.to}
-                  onChange={(event) => setCurrencyForm((previous) => ({ ...previous, to: event.target.value }))}
+                  aria-label="To currency"
+                  disabled={statuses.currency.loading}
+                  onChange={(event) => changeCurrency({ to: event.target.value })}
                   className="glass-input w-full rounded-2xl border border-white/70 px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-violet-300"
                 >
                   {currencyOptions.map((currency) => (
@@ -513,6 +543,7 @@ const UtilitiesPage = () => {
               <div className="flex items-end">
                 <button
                   onClick={handleCurrency}
+                  disabled={statuses.currency.loading}
                   className="btn-gradient-purple w-full rounded-2xl px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95"
                 >
                   Convert
@@ -551,7 +582,9 @@ const UtilitiesPage = () => {
                 <input
                   type="number"
                   value={unitForm.value}
-                  onChange={(event) => setUnitForm((previous) => ({ ...previous, value: event.target.value }))}
+                  aria-label="Value"
+                  disabled={statuses.unit.loading}
+                  onChange={(event) => changeUnit({ value: event.target.value })}
                   className="glass-input w-full rounded-2xl border border-white/70 px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-violet-300"
                 />
               </div>
@@ -559,15 +592,16 @@ const UtilitiesPage = () => {
                 <label className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">Category</label>
                 <select
                   value={unitForm.category}
+                  aria-label="Category"
+                  disabled={statuses.unit.loading}
                   onChange={(event) => {
                     const nextCategory = event.target.value;
                     const nextOptions = unitOptions[nextCategory] || [];
-                    setUnitForm((previous) => ({
-                      ...previous,
+                    changeUnit({
                       category: nextCategory,
-                      from: nextOptions[0] || previous.from,
-                      to: nextOptions[1] || previous.to,
-                    }));
+                      from: nextOptions[0],
+                      to: nextOptions[1],
+                    });
                   }}
                   className="glass-input w-full rounded-2xl border border-white/70 px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-violet-300"
                 >
@@ -580,7 +614,9 @@ const UtilitiesPage = () => {
                 <label className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">From</label>
                 <select
                   value={unitForm.from}
-                  onChange={(event) => setUnitForm((previous) => ({ ...previous, from: event.target.value }))}
+                  aria-label="From unit"
+                  disabled={statuses.unit.loading}
+                  onChange={(event) => changeUnit({ from: event.target.value })}
                   className="glass-input w-full rounded-2xl border border-white/70 px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-violet-300"
                 >
                   {(unitOptions[unitForm.category] || []).map((unit) => (
@@ -592,7 +628,9 @@ const UtilitiesPage = () => {
                 <label className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">To</label>
                 <select
                   value={unitForm.to}
-                  onChange={(event) => setUnitForm((previous) => ({ ...previous, to: event.target.value }))}
+                  aria-label="To unit"
+                  disabled={statuses.unit.loading}
+                  onChange={(event) => changeUnit({ to: event.target.value })}
                   className="glass-input w-full rounded-2xl border border-white/70 px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-violet-300"
                 >
                   {(unitOptions[unitForm.category] || []).map((unit) => (
@@ -603,6 +641,7 @@ const UtilitiesPage = () => {
               <div className="flex items-end">
                 <button
                   onClick={handleUnitConvert}
+                  disabled={statuses.unit.loading}
                   className="btn-gradient-purple w-full rounded-2xl px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95"
                 >
                   Convert
@@ -634,13 +673,16 @@ const UtilitiesPage = () => {
                 <label className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">City</label>
                 <input
                   value={weatherCity}
-                  onChange={(event) => setWeatherCity(event.target.value)}
+                  aria-label="City"
+                  disabled={statuses.weather.loading}
+                  onChange={(event) => { setWeatherCity(event.target.value); setWeatherResult(null); updateStatus('weather', { error: '' }); }}
                   placeholder="Hyderabad"
                   className="glass-input w-full rounded-2xl border border-white/70 px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-violet-300"
                 />
               </div>
               <button
                 onClick={handleWeather}
+                disabled={statuses.weather.loading}
                 className="btn-gradient-purple rounded-2xl px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95"
               >
                 Get Weather
@@ -693,13 +735,15 @@ const UtilitiesPage = () => {
                 <input
                   id="world-time-city"
                   value={timeCity}
-                  onChange={(event) => setTimeCity(event.target.value)}
+                  disabled={statuses.time.loading}
+                  onChange={(event) => { setTimeCity(event.target.value); setTimeResult(null); updateStatus('time', { error: '' }); }}
                   placeholder="Kolkata, Hyderabad or Asia/Kolkata"
                   className="glass-input w-full rounded-2xl border border-white/70 px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-violet-300"
                 />
               </div>
               <button
                 onClick={handleTime}
+                disabled={statuses.time.loading}
                 className="btn-gradient-purple rounded-2xl px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95"
               >
                 Check Time
@@ -747,6 +791,7 @@ const UtilitiesPage = () => {
                 <textarea
                   rows={3}
                   value={translationText}
+                  aria-label="Text to translate"
                   onChange={(event) => {
                     translationRequestIdRef.current += 1;
                     setTranslationText(event.target.value);
@@ -761,6 +806,7 @@ const UtilitiesPage = () => {
                 <label className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">From</label>
                 <select
                   value={translationSource}
+                  aria-label="Source language"
                   onChange={(event) => {
                     translationRequestIdRef.current += 1;
                     setTranslationSource(event.target.value);
@@ -779,6 +825,7 @@ const UtilitiesPage = () => {
                 <label className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">To</label>
                 <select
                   value={translationTarget}
+                  aria-label="Target language"
                   onChange={(event) => {
                     translationRequestIdRef.current += 1;
                     setTranslationTarget(event.target.value);
@@ -825,6 +872,7 @@ const UtilitiesPage = () => {
                 <label className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">Search the web</label>
                 <input
                   value={searchQuery}
+                  aria-label="Search query"
                   onChange={(event) => {
                     searchRequestIdRef.current += 1;
                     setSearchQuery(event.target.value);
@@ -837,6 +885,7 @@ const UtilitiesPage = () => {
               </div>
               <button
                 onClick={handleSearch}
+                disabled={statuses.search.loading}
                 className="btn-gradient-purple rounded-2xl px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-95"
               >
                 Search

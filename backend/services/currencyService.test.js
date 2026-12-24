@@ -31,6 +31,10 @@ test('uses live rate data and expands the configured base-currency URL', async (
 });
 
 test('validates amount and currency inputs without making a request', async () => {
+  for (const value of ['', '  ', null, undefined, true, [], {}]) {
+    await assert.rejects(convertCurrency(value, 'USD', 'USD'), { code: 'CURRENCY_AMOUNT_INVALID', status: 400 });
+  }
+  assert.equal((await convertCurrency(0, 'USD', 'USD')).convertedAmount, 0);
   await assert.rejects(convertCurrency('not a number', 'USD', 'EUR'), { code: 'CURRENCY_AMOUNT_INVALID', status: 400 });
   await assert.rejects(convertCurrency(10, 'USDX', 'EUR'), { code: 'CURRENCY_INVALID', status: 400 });
   assert.deepEqual(await convertCurrency(10, 'USD', 'USD'), {

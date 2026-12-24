@@ -39,7 +39,7 @@ const convertCurrency = async (amount, fromCurrency, toCurrency) => {
   const from = normalizeCurrency(fromCurrency);
   const to = normalizeCurrency(toCurrency);
 
-  if (!Number.isFinite(value)) {
+  if (!['number', 'string'].includes(typeof amount) || String(amount).trim() === '' || !Number.isFinite(value)) {
     throw currencyError('Please provide a valid amount.', 400, 'CURRENCY_AMOUNT_INVALID');
   }
 

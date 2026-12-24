@@ -106,7 +106,7 @@ const convertTemperature = (value, from, to) => {
 
 const convertUnit = (value, from, to) => {
   const numericValue = Number(value);
-  if (!Number.isFinite(numericValue)) {
+  if (!['number', 'string'].includes(typeof value) || String(value).trim() === '' || !Number.isFinite(numericValue)) {
     throw Object.assign(new Error('Please provide a valid numeric value for conversion.'), { status: 400, code: 'UNIT_VALUE_INVALID' });
   }
 
