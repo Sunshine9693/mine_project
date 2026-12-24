@@ -1,5 +1,4 @@
-import { env, pipeline, RawAudio, Tensor } from '@huggingface/transformers';
-import { pickSpeechLanguage } from './voiceLanguage.js';
+import { env, pipeline, StyleTextToSpeech2Model, AutoTokenizer } from '@huggingface/transformers';
 
 env.allowLocalModels = false;
 env.backends.onnx.wasm.numThreads = globalThis.crossOriginIsolated
@@ -7,7 +6,7 @@ env.backends.onnx.wasm.numThreads = globalThis.crossOriginIsolated
   : 1;
 
 let transcription;
-const speechModels = new Map();
+let femaleSpeech;
 let queue = Promise.resolve();
 
 const loadTranscription = () => {
@@ -19,17 +18,18 @@ const loadTranscription = () => {
   return transcription;
 };
 
-const loadSpeech = (language) => {
-  if (!speechModels.has(language)) {
-    // Meta MMS voice weights are CC BY-NC 4.0 and are used by this personal project.
-    const [model, revision] = language === 'hi'
-      ? ['Xenova/mms-tts-hin', '3fc18cc9d5ce10023fb0d22e8339e318fdcae9d9']
-      : ['Xenova/mms-tts-eng', '3f8955a2adbd6487ce57420620d4916de22b9dac'];
-    speechModels.set(language, pipeline('text-to-speech', model, {
-      revision, dtype: 'q8', device: 'wasm',
-    }).catch((error) => { speechModels.delete(language); throw error; }));
-  }
-  return speechModels.get(language);
+const loadSpeech = () => {
+  femaleSpeech ??= (async () => {
+    const { KokoroTTS } = await import('kokoro-js');
+    const modelId = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+    const revision = '1939ad2a8e416c0acfeecc08a694d14ef25f2231';
+    const [model, tokenizer] = await Promise.all([
+      StyleTextToSpeech2Model.from_pretrained(modelId, { revision, dtype: 'q8', device: 'wasm' }),
+      AutoTokenizer.from_pretrained(modelId, { revision }),
+    ]);
+    return new KokoroTTS(model, tokenizer);
+  })().catch((error) => { femaleSpeech = null; throw error; });
+  return femaleSpeech;
 };
 
 const processRequest = async (data) => {
@@ -40,35 +40,20 @@ const processRequest = async (data) => {
       return;
     }
     if (data.mode === 'warm-speak') {
-      await loadSpeech(data.language);
+      await loadSpeech();
       self.postMessage({ id: data.id, result: true });
       return;
     }
     if (data.mode === 'transcribe') {
       const transcribe = await loadTranscription();
-      const { input_features } = await transcribe.processor(data.samples);
-      const config = transcribe.model.generation_config;
-      // The pinned runtime accepts cached encoder outputs during generation.
-      // Reuse them for language detection and transcription instead of encoding twice.
-      const { encoder_outputs } = await transcribe.model._prepare_encoder_decoder_kwargs_for_generation({
-        model_inputs: { input_features }, generation_config: config,
-      });
-      let language = data.language;
-      if (!language) {
-        const decoderStart = new Tensor('int64', BigInt64Array.of(BigInt(config.decoder_start_token_id)), [1, 1]);
-        const { logits } = await transcribe.model({ encoder_outputs, decoder_input_ids: decoderStart });
-        language = pickSpeechLanguage(logits.data, config.lang_to_id);
-      }
-      const tokens = await transcribe.model.generate({
-        inputs: input_features, encoder_outputs, task: 'transcribe', language,
-      });
-      const [text] = transcribe.tokenizer.batch_decode(tokens, { skip_special_tokens: true });
-      self.postMessage({ id: data.id, result: { text: text.trim(), language } });
+      // Fixed English avoids the multilingual language-detection pass.
+      const { text } = await transcribe(data.samples, { task: 'transcribe', language: 'en' });
+      self.postMessage({ id: data.id, result: { text: text.trim(), language: 'en' } });
       return;
     }
-    const synthesize = await loadSpeech(data.language);
-    const audio = await synthesize(data.text);
-    self.postMessage({ id: data.id, result: new RawAudio(audio.audio, audio.sampling_rate).toBlob() });
+    const synthesize = await loadSpeech();
+    const audio = await synthesize.generate(data.text, { voice: 'af_heart' });
+    self.postMessage({ id: data.id, result: audio.toBlob() });
   } catch (error) {
     console.warn('[AURA voice model]', error.message);
     self.postMessage({ id: data.id, failed: true });

@@ -126,6 +126,13 @@ test('assistant confirmations correspond to owned database writes, updates and h
     assert.equal(rewritten.body.intent, 'CHAT');
     assert.equal(rewritten.body.action, null);
     assert.equal(await Note.countDocuments({ userId }), notesBefore);
+    provider.mock.mockImplementationOnce(async () => ({
+      data: { choices: [{ message: { content: 'The capital of India is New Delhi.' } }] },
+    }));
+    const englishTurn = await send('What is the capital of India?', userId, { inputType: 'VOICE', voiceLanguage: 'en' });
+    assert.equal(englishTurn.status, 200);
+    assert.equal(englishTurn.body.response, 'The capital of India is New Delhi.');
+    assert.match(provider.mock.calls.at(-1).arguments[1].messages[0].content, /voice conversation is in English/);
   } finally {
     await mongoose.disconnect();
     await database.stop();

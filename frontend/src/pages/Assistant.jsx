@@ -13,6 +13,8 @@ import InformationResult from '../components/InformationResult';
 import { useAuth } from '../context/AuthContext';
 import { sendAssistantRequest } from '../services/assistantClient';
 import { warmTranscription, releaseVoiceEngines } from '../services/localVoice';
+import { hasBrowserRecognition, englishLocale } from '../services/englishRecognition.js';
+import { isFemaleVoice } from '../services/replyVoice.js';
 
 const Assistant = () => {
   const navigate = useNavigate();
@@ -41,15 +43,15 @@ const Assistant = () => {
   const sendingRef = useRef(false);
   useEffect(() => {
     const request = new AbortController();
-    warmTranscription(request.signal).catch(() => {});
+    if (!hasBrowserRecognition()) warmTranscription(request.signal).catch(() => {});
     return () => { request.abort(); releaseVoiceEngines(); };
   }, []);
-  const { supported, phase, error: recordingError, start, cancel } = useVoiceRecording({
-    onTranscript: ({ text, language }) => {
-      prepareReplyVoice(language);
-      sendMessageToAI(text, 'VOICE', language);
+  const { supported, phase, error: recordingError, liveTranscript, start, cancel } = useVoiceRecording({
+    onTranscript: ({ text }) => {
+      prepareReplyVoice();
+      sendMessageToAI(text, 'VOICE');
     },
-    language: user?.assistantSettings?.recognitionLanguage,
+    language: englishLocale(user?.assistantSettings?.recognitionLanguage),
   });
   const isListening = phase === 'recording';
   const voiceBusy = phase !== 'idle';
@@ -122,7 +124,7 @@ const Assistant = () => {
     setSearchParams({ conversation: id }, { replace: true });
   };
 
-  const sendMessageToAI = async (nextText, inputType = 'TEXT', voiceLanguage) => {
+  const sendMessageToAI = async (nextText, inputType = 'TEXT') => {
     const trimmed = String(nextText || '').trim();
     if (!trimmed || sendingRef.current || !conversationReady || (voiceBusy && inputType !== 'VOICE')) {
       return;
@@ -141,7 +143,7 @@ const Assistant = () => {
         message: trimmed,
         conversationId,
         inputType,
-        ...(inputType === 'VOICE' && voiceLanguage === 'hi' ? { voiceLanguage } : {}),
+        ...(inputType === 'VOICE' ? { voiceLanguage: 'en' } : {}),
       }, { onConversation: acceptConversation });
 
       const nextConversationId = data.conversationId || conversationId;
@@ -186,6 +188,7 @@ const Assistant = () => {
     if (phase !== 'idle') return;
     stop();
     preparePlayback();
+    prepareReplyVoice();
     start();
   };
 
@@ -307,8 +310,8 @@ const Assistant = () => {
                 onChange={(event) => setVoice(event.target.value)}
                 className="w-full rounded-2xl border border-white/60 bg-white/45 px-3 py-2.5 text-sm text-aura-text-primary outline-none"
               >
-                <option value="">Automatic (match reply language)</option>
-                {voices.map((voice) => (
+                <option value="">Automatic female English voice</option>
+                {voices.filter((voice) => /^en[-_]/i.test(voice.lang) && isFemaleVoice(voice)).map((voice) => (
                   <option key={voice.name} value={voice.name}>
                     {voice.name}
                   </option>
@@ -354,13 +357,13 @@ const Assistant = () => {
         {isLoadingConversation && <p role="status" className="text-center text-sm">Loading conversation…</p>}
         {(voiceBusy || isPreparingAudio) && <p role="status" className="mb-2 text-center text-sm">
           {phase === 'requesting' ? 'Waiting for microphone access…'
-            : isListening ? 'Listening…'
+            : isListening ? (liveTranscript || 'Listening in English…')
               : isPreparingAudio ? 'Getting the voice reply ready…' : 'Understanding…'}
         </p>}
         {playbackError && latestReply && soundEnabled && !voiceBusy && !isSending && (
           <button type="button" className="mb-2 w-full text-center text-sm underline" onClick={playLatestReply}>Play reply</button>
         )}
-        {supported && !voiceBusy && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Tap the mic and speak. AURA replies aloud when you pause.</p>}
+        {supported && !voiceBusy && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Tap the mic and speak English. AURA replies aloud when you pause.</p>}
         <ChatInput ref={chatInputRef} disabled={isSending || voiceBusy || !conversationReady} micDisabled={!supported} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
         <VoiceControls
           disabled={isSending || !conversationReady || !supported || (voiceBusy && !isListening)}
