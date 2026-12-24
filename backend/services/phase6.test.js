@@ -35,6 +35,20 @@ test('supports IANA timezones and next weekday dates', () => {
   assert.match(getDate('next Monday').iso, /^\d{4}-\d{2}-\d{2}$/);
 });
 
+test('world time resolves city names regardless of capitalization or surrounding spaces', () => {
+  for (const city of ['kolkata', 'Kolkata', ' KOLKATA ', 'hyderabad', 'Hyderabad', 'HYDERABAD']) {
+    const result = getTime(city);
+    assert.equal(result.timezone, 'Asia/Kolkata');
+    assert.equal(result.time, new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', second: '2-digit',
+    }).format(new Date(result.iso)));
+  }
+  assert.equal(getTime('  new   york ').timezone, 'America/New_York');
+  assert.equal(getTime('los angeles').timezone, 'America/Los_Angeles');
+  assert.equal(getTime('Europe/London').timezone, 'Europe/London');
+  assert.throws(() => getTime('Unknown QA city'), { code: 'INVALID_TIMEZONE', status: 400 });
+});
+
 test('normalizes common weather city inputs', () => {
   assert.equal(normalizeCity('can you tell me the weather of Patna today?'), 'Patna');
   assert.equal(normalizeCity('weather of Patna'), 'Patna');

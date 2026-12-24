@@ -82,17 +82,6 @@ const unitOptions = {
   time: ['second', 'minute', 'hour', 'day'],
 };
 
-const cityTimezones = {
-  London: 'Europe/London',
-  Tokyo: 'Asia/Tokyo',
-  'New York': 'America/New_York',
-  Dubai: 'Asia/Dubai',
-  Hyderabad: 'Asia/Kolkata',
-  Paris: 'Europe/Paris',
-  Berlin: 'Europe/Berlin',
-  Sydney: 'Australia/Sydney',
-};
-
 const makeErrorMessage = (error) => {
   const rawMessage = error?.response?.data?.message || error?.message || 'Something went wrong while processing the request.';
   const message = String(rawMessage).trim();
@@ -281,7 +270,7 @@ const UtilitiesPage = () => {
 
   const handleTime = async () => {
     const city = String(timeCity || '').trim();
-    const timezone = cityTimezones[city] || city;
+    const timezone = city;
 
     if (!timezone) {
       updateStatus('time', { error: 'Please enter a valid city or timezone.' });
@@ -700,11 +689,12 @@ const UtilitiesPage = () => {
           <div className="space-y-4">
             <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
               <div className="space-y-2">
-                <label className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">City / Location</label>
+                <label htmlFor="world-time-city" className="text-xs font-medium uppercase tracking-[0.16em] text-aura-text-muted">City / Location</label>
                 <input
+                  id="world-time-city"
                   value={timeCity}
                   onChange={(event) => setTimeCity(event.target.value)}
-                  placeholder="London"
+                  placeholder="Kolkata, Hyderabad or Asia/Kolkata"
                   className="glass-input w-full rounded-2xl border border-white/70 px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-violet-300"
                 />
               </div>
@@ -743,7 +733,7 @@ const UtilitiesPage = () => {
               </div>
             ) : (
               <div className="rounded-[22px] border border-dashed border-white/60 bg-white/20 p-5 text-sm text-aura-text-secondary">
-                Check live local time for London, Tokyo, New York, Dubai, or Hyderabad.
+                Check live local time for Kolkata, Hyderabad, London, Tokyo, or another timezone.
               </div>
             )}
           </div>
