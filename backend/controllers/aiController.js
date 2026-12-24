@@ -434,6 +434,7 @@ exports.chat = async (req, res) => {
           // Formatting a chat transcript must never route it again as a database action.
           message = normalizeText(aiResult.transcript);
           conversation.messages[conversation.messages.length - 1].content = message;
+          if (conversation.messages.length === 1) conversation.title = message.slice(0, 40);
         }
         result = memoryResponse('CHAT', aiResult.message, null);
       }
