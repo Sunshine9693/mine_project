@@ -6,7 +6,7 @@ const getOpenWeather = async (location, apiKey) => {
   const coordinates = typeof location === 'object' && location ? location : null;
   const params = coordinates ? { lat: coordinates.latitude, lon: coordinates.longitude } : { q: location };
   const { data } = await axios.get('https://api.openweathermap.org/data/2.5/weather', {
-    params: { ...params, appid: apiKey, units: 'metric' }, timeout: 10000,
+    params: { ...params, appid: apiKey, units: 'metric' }, timeout: 6000,
   });
   if (!Number.isFinite(data?.main?.temp) || !Number.isFinite(data?.coord?.lat) || !Number.isFinite(data?.coord?.lon)) throw new Error('Invalid weather provider response');
   return {

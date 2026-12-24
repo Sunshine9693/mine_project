@@ -18,6 +18,7 @@ import GlassCard from '../components/GlassCard';
 import api from '../services/api';
 import { getBrowserWeather } from '../services/weatherClient';
 import { parseUtilityNumber } from '../services/utilityNumber.js';
+import WeatherSource from '../components/WeatherSource';
 
 const utilityDefinitions = [
   {
@@ -718,6 +719,7 @@ const UtilitiesPage = () => {
                   <div className="text-xs font-medium uppercase tracking-[0.18em] text-aura-text-muted">Humidity</div>
                   <div className="mt-3 text-xl font-semibold text-aura-text-primary">{weatherResult.humidity}%</div>
                 </div>
+                <div className="md:col-span-2"><WeatherSource weather={weatherResult} /></div>
               </div>
             ) : (
               <div className="rounded-[22px] border border-dashed border-white/60 bg-white/20 p-5 text-sm text-aura-text-secondary">
