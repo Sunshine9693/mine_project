@@ -1,11 +1,21 @@
 const axios = require('axios');
 const { getOpenWeather } = require('./openWeatherService');
+const { getFallbackWeather } = require('./weatherFallbackService');
 
 const cache = new Map();
 const CACHE_MS = 10 * 60 * 1000;
 const inFlight = new Map();
 const failures = new Map();
 const MAX_CACHE_ENTRIES = 128;
+const providerFailures = new Map();
+const markProviderFailure = (provider, error) => {
+  const status = error.response?.status || error.status;
+  if (status === 400 || status === 404) return;
+  const retry = error.retryAfter || error.response?.headers?.['retry-after'];
+  const seconds = Number(retry);
+  const retryAt = retry && !Number.isFinite(seconds) ? Date.parse(retry) : Date.now() + (Number.isFinite(seconds) ? seconds * 1000 : 0);
+  providerFailures.set(provider, { until: Math.max(Date.now() + (status === 429 || status === 401 || status === 403 ? 300000 : 30000), retryAt || 0), error });
+};
 
 const weatherError = (code, message, status = 502) =>
   Object.assign(new Error(message), { code, status });
@@ -128,6 +138,7 @@ const fetchWeather = async (cityOrLocation, userLocation = null) => {
     return cached.value;
   }
 
+  let fallbackLocation;
   try {
     let latitude;
     let longitude;
@@ -148,7 +159,7 @@ const fetchWeather = async (cityOrLocation, userLocation = null) => {
             language: 'en',
             format: 'json',
           },
-          timeout: 10000,
+          timeout: 6000,
         }
       );
 
@@ -190,6 +201,7 @@ const fetchWeather = async (cityOrLocation, userLocation = null) => {
       latitude,
       longitude,
     };
+    fallbackLocation = weatherLocation;
 
     console.log('[AURA Weather] Weather API latitude:', latitude);
     console.log('[AURA Weather] Weather API longitude:', longitude);
@@ -228,7 +240,7 @@ const fetchWeather = async (cityOrLocation, userLocation = null) => {
           forecast_days: 5,
         },
 
-        timeout: 10000,
+        timeout: 6000,
       }
     );
 
@@ -322,18 +334,18 @@ const fetchWeather = async (cityOrLocation, userLocation = null) => {
     console.log('[AURA Weather] API response status:', error.response?.status || 'n/a');
 
     if (error.response?.status === 429) {
-      throw weatherError(
+      throw Object.assign(weatherError(
         'WEATHER_RATE_LIMITED',
         'Weather service is temporarily busy. Please try again shortly.',
         429
-      );
+      ), { retryAfter: error.response?.headers?.['retry-after'], weatherLocation: fallbackLocation });
     }
 
-    throw weatherError(
+    throw Object.assign(weatherError(
       'WEATHER_UNAVAILABLE',
       'Weather is temporarily unavailable. Please try again.',
       502
-    );
+    ), { weatherLocation: fallbackLocation });
   }
 };
 
@@ -350,12 +362,23 @@ const getWeather = async (cityOrLocation, userLocation = null) => {
   if (failure?.until > Date.now()) throw failure.error;
   const request = (async () => {
     try {
-      let value;
-      if (process.env.WEATHER_API_KEY) {
-        try { value = await getOpenWeather(location, process.env.WEATHER_API_KEY); }
-        catch { /* Fall back to the public provider without exposing API keys. */ }
+      let value, lastError, resolvedLocation;
+      const providers = [
+        ...(process.env.WEATHER_API_KEY ? [['OpenWeather', () => getOpenWeather(location, process.env.WEATHER_API_KEY)]] : []),
+        ['Open-Meteo', () => fetchWeather(cityOrLocation, userLocation)],
+        ['wttr.in', () => getFallbackWeather(resolvedLocation || location)],
+      ];
+      for (const [provider, fetch] of providers) {
+        const cooldown = providerFailures.get(provider);
+        if (cooldown?.until > Date.now()) { lastError = cooldown.error; continue; }
+        try { value = await fetch(); providerFailures.delete(provider); break; }
+        catch (error) {
+          lastError = error;
+          resolvedLocation = error.weatherLocation || resolvedLocation;
+          markProviderFailure(provider, error);
+        }
       }
-      if (!value) value = await fetchWeather(cityOrLocation, userLocation);
+      if (!value) throw lastError || weatherError('WEATHER_UNAVAILABLE', 'Weather is temporarily unavailable. Please try again.', 502);
       cache.set(key, { value, expiresAt: Date.now() + CACHE_MS });
       if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
       failures.delete(key);

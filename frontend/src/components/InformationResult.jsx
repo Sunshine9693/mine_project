@@ -1,5 +1,12 @@
 import React from 'react';
 import { ExternalLink, Droplets, Wind, Sunrise, Sunset, Calculator, Clock3, CalendarDays, Languages } from 'lucide-react';
+import WeatherSource from './WeatherSource';
+
+const weatherTime = (value, local) => {
+  if (local) return local;
+  if (!value || !Number.isFinite(new Date(value).getTime())) return 'Unavailable';
+  return new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+};
 
 const InformationResult = ({ action }) => {
   if (!action?.type) return null;
@@ -13,7 +20,8 @@ const InformationResult = ({ action }) => {
     <div className="glass-card w-full rounded-[24px] border border-white/60 p-5 text-left">
       <div className="flex items-start justify-between gap-3"><div><p className="text-xs uppercase tracking-[0.18em] text-aura-text-muted">Weather</p><h3 className="mt-1 text-xl font-semibold text-aura-text-primary">{data.city}</h3><p className="text-sm capitalize text-aura-text-secondary">{data.condition}</p></div><div className="text-3xl font-semibold text-aura-primary-purple">{data.temperature}°C</div></div>
       <div className="mt-5 grid grid-cols-2 gap-3 text-xs text-aura-text-secondary md:grid-cols-4"><span><strong className="block text-aura-text-primary">{data.feelsLike}°C</strong>Feels like</span><span><Droplets className="mr-1 inline h-3.5 w-3.5" /><strong className="text-aura-text-primary">{data.humidity}%</strong> Humidity</span><span><Wind className="mr-1 inline h-3.5 w-3.5" /><strong className="text-aura-text-primary">{data.windSpeed} km/h</strong> Wind</span><span><strong className="block text-aura-text-primary">{data.precipitation} mm</strong>Precipitation</span></div>
-      <div className="mt-4 flex gap-4 text-[11px] text-aura-text-muted"><span><Sunrise className="mr-1 inline h-3.5 w-3.5" />{new Date(data.sunrise).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span><span><Sunset className="mr-1 inline h-3.5 w-3.5" />{new Date(data.sunset).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>
+      <div className="mt-4 flex gap-4 text-[11px] text-aura-text-muted"><span><Sunrise className="mr-1 inline h-3.5 w-3.5" />{weatherTime(data.sunrise, data.sunriseLocal)}</span><span><Sunset className="mr-1 inline h-3.5 w-3.5" />{weatherTime(data.sunset, data.sunsetLocal)}</span></div>
+      <WeatherSource weather={data} />
     </div>
   );
 
