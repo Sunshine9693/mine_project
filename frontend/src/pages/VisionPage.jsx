@@ -9,6 +9,7 @@ export default function VisionPage(){
   const [output,setOutput]=useState(''),[outputKind,setOutputKind]=useState(''),[busy,setBusy]=useState(''),[error,setError]=useState(''),[progress,setProgress]=useState('');
   const [completed,setCompleted]=useState(0),[resultFocus,setResultFocus]=useState('analysis');
   const worker=useRef(null),pending=useRef(null),epoch=useRef(0),urls=useRef([]),outputUrl=useRef(''),resultsRef=useRef(null);
+  const cutoutCache=useRef(null);
   const urlFor=(blob)=>{const url=URL.createObjectURL(blob);urls.current.push(url);return url;};
   const replaceOutput=(blob)=>{
     if(outputUrl.current){URL.revokeObjectURL(outputUrl.current);urls.current=urls.current.filter(url=>url!==outputUrl.current);}
@@ -17,13 +18,13 @@ export default function VisionPage(){
   useEffect(()=>{
     if(completed)resultsRef.current?.querySelector(`[data-vision-result="${resultFocus}"]`)?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   },[completed,resultFocus]);
-  useEffect(()=>()=>{epoch.current++;worker.current?.terminate();pending.current?.reject(new Error('Image processing stopped.'));for(const url of urls.current)URL.revokeObjectURL(url);},[]);
+  useEffect(()=>()=>{epoch.current++;cutoutCache.current=null;worker.current?.terminate();pending.current?.reject(new Error('Image processing stopped.'));for(const url of urls.current)URL.revokeObjectURL(url);},[]);
   const choose=async(event)=>{
     const chosen=event.target.files?.[0];event.target.value='';if(!chosen)return;
     const current=++epoch.current;setBusy('Preparing image…');setError('');setProgress('');
     try{
       const prepared=await prepareVisionImage(chosen);if(current!==epoch.current)return;
-      for(const url of urls.current)URL.revokeObjectURL(url);urls.current=[];outputUrl.current='';
+      for(const url of urls.current)URL.revokeObjectURL(url);urls.current=[];outputUrl.current='';cutoutCache.current=null;
       setFile(chosen);setPreview(urlFor(chosen));setCloud(prepared.cloud);setAttachment(null);setAnswer('');setMatches(null);setObjects([]);setOutput('');setOutputKind('');
     }catch(e){if(current===epoch.current)setError(e.message);}finally{if(current===epoch.current)setBusy('');}
   };
@@ -47,14 +48,17 @@ export default function VisionPage(){
     setBusy('');setError('');setProgress('Local processing canceled. Your previous result is still available.');
   };
   const local=async(mode)=>{
-    const current=epoch.current;setBusy(mode==='background'?'Removing background…':'Finding objects…');setProgress('Loading the local model. First use may take a minute.');setError('');
+    if(mode==='background'&&cutoutCache.current?.file===file){
+      setObjects([]);replaceOutput(cutoutCache.current.blob);setOutputKind('background');setResultFocus('output');setCompleted(value=>value+1);setError('');setProgress('Done. Reused the cutout for this image.');return;
+    }
+    const current=epoch.current;setBusy(mode==='background'?'Removing background…':'Finding objects…');setProgress(mode==='background'?'Preparing the cutout model. First setup downloads model files; later images reuse it.':'Loading the local model. First use may take a minute.');setError('');
     try{
       if(!worker.current){
         const engine=new Worker(new URL('../services/visionWorker.js',import.meta.url),{type:'module'});worker.current=engine;
         engine.onmessage=({data})=>{if(data.progress!==undefined){setProgress(data.stage==='processing'?'Processing the image…':`Downloading model files: ${data.progress}%`);return;}if(data.error)pending.current?.reject(new Error(data.error));else pending.current?.resolve(data.result);};
         engine.onerror=()=>{pending.current?.reject(new Error('Local model could not load. Check the connection and try again.'));worker.current?.terminate();worker.current=null;};
       }
-      const result=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{worker.current?.terminate();worker.current=null;reject(new Error('Image processing timed out. Try a smaller image.'));},180000);pending.current={resolve:value=>{clearTimeout(timer);resolve(value);},reject:error=>{clearTimeout(timer);reject(error);}};worker.current.postMessage({id:current,mode,image:file});});
+      const result=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{worker.current?.terminate();worker.current=null;reject(new Error('Image processing timed out. Try a smaller image.'));},mode==='background'?300000:180000);pending.current={resolve:value=>{clearTimeout(timer);resolve(value);},reject:error=>{clearTimeout(timer);reject(error);}};worker.current.postMessage({id:current,mode,image:file});});
       if(current!==epoch.current)return;
       let processed=result.blob;
       if(mode==='detect'){
@@ -63,7 +67,7 @@ export default function VisionPage(){
         processed=await highlightObjects(file,result.objects);
       }
       if(current!==epoch.current)return;
-      if(mode==='background')setObjects([]);
+      if(mode==='background'){setObjects([]);cutoutCache.current={file,blob:processed};}
       replaceOutput(processed);setOutputKind(mode);
       setResultFocus('output');setCompleted(value=>value+1);
       setProgress('Done. The image was processed on this device.');
