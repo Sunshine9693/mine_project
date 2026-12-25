@@ -71,6 +71,17 @@ test('knowledge chat persists owned PDF context, supports images/web, respects m
   t.mock.method(axios,'get',async () => ({data:{organic_results:[{title:'MDN JavaScript',link:'https://developer.mozilla.org/en-US/docs/Web/JavaScript',snippet:'JavaScript is a programming language.'}]}}));
   const web = await call(alice.id,{message:'Explain JavaScript promises using reliable web sources.',webSearch:true});
   assert.equal(web.body.sources.length,1); assert.match(providerRequest.messages.at(-1).content,/WEB SOURCES/);
+  const { Readable } = require('node:stream');
+  provider.mock.mockImplementationOnce(async (_url, body) => {
+    assert.equal(body.stream, true);
+    assert.ok(body.max_tokens <= 192);
+    assert.match(body.messages.at(-1).content, /^भारत की राजधानी क्या है$/);
+    return {data:Readable.from(['data: {"choices":[{"delta":{"content":"नई दिल्ली।"}}]}\n\n','data: [DONE]\n\n'])};
+  });
+  const streaming = Object.assign(response(), { events:'', setHeader(){}, flushHeaders(){}, write(text){this.events+=text;}, end(){this.ended=true;} });
+  await chat({user:{id:alice.id},body:{message:'भारत की राजधानी क्या है और',inputType:'VOICE',voiceLanguage:'hi',stream:true}},streaming);
+  assert.match(streaming.events,/event: delta/); assert.match(streaming.events,/event: done/); assert.ok(streaming.ended);
+  assert.ok(!streaming.events.includes('क्या है और'));
   const privateChat = await Conversation.create({userId:bob.id,title:'Bob secret',messages:[{role:'user',content:'Never expose private-bob-51'}]});
   provider.mock.mockImplementationOnce(async (_url, body) => {
     assert.ok(!JSON.stringify(body).includes('private-bob-51'));
