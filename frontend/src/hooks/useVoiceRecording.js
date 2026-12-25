@@ -138,8 +138,9 @@ export const useVoiceRecording = ({ onTranscript, language }) => {
             setError('No audio was recorded. Please try again.');
             return;
           }
-          const transcript = nativeText ? { text: nativeText, language: 'en' }
-            : await transcribeRecording(audio, 'en', session.request.signal);
+          const speechLanguage = language === 'hi-IN' ? 'hi' : 'en';
+          const transcript = nativeText ? { text: nativeText, language: speechLanguage }
+            : await transcribeRecording(audio, speechLanguage, session.request.signal);
           if (active.current !== session) return;
           if (transcript.text) callback.current(transcript);
           else setError('No speech was detected. Speak clearly and try again.');

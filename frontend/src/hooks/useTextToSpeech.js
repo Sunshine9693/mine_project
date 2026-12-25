@@ -145,10 +145,11 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     setPlaybackError('');
   };
 
-  const prepareReplyVoice = () => {
+  const prepareReplyVoice = (language = 'en') => {
+    const target = language === 'hi' || language === 'hi-IN' ? 'hi' : 'en';
     const installed = globalThis.speechSynthesis?.getVoices() || [];
-    if (globalThis.SpeechSynthesisUtterance && installed.some((voice) => /^en[-_]/i.test(voice.lang) && isFemaleVoice(voice))) return;
-    warmReplyVoice('en', new AbortController().signal).catch(() => {});
+    if (globalThis.SpeechSynthesisUtterance && installed.some((voice) => voice.lang?.toLowerCase().startsWith(target) && isFemaleVoice(voice))) return;
+    warmReplyVoice(target, new AbortController().signal).catch(() => {});
   };
 
   const speakLocally = async (text) => {
@@ -205,12 +206,18 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
       return;
     }
 
-    const utterance = new SpeechSynthesisUtterance(cleanText);
-    utterance.voice = voice;
-    utterance.lang = voice.lang || lang;
-    utterance.rate = rate;
-    utterance.pitch = pitch;
-    utterance.volume = volume;
+    let utterance;
+    try {
+      utterance = new SpeechSynthesisUtterance(cleanText);
+      utterance.voice = voice;
+      utterance.lang = voice.lang || lang;
+      utterance.rate = rate;
+      utterance.pitch = pitch;
+      utterance.volume = volume;
+    } catch {
+      speakLocally(cleanText);
+      return;
+    }
     utteranceRef.current = utterance;
     setIsPreparingAudio(true);
 

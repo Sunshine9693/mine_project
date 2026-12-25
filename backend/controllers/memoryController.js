@@ -1,7 +1,15 @@
 const Memory = require('../models/Memory');
+const validFields = (body, partial = false) => {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+  const category = body.category === 'general' ? 'other' : body.category;
+  if ((!partial || body.key !== undefined) && (typeof body.key !== 'string' || !body.key.trim() || body.key.length > 80)) return false;
+  if ((!partial || body.value !== undefined) && (typeof body.value !== 'string' || !body.value.trim() || body.value.length > 2000)) return false;
+  return category === undefined || ['preference','personal','education','work','project','communication','other'].includes(category);
+};
 
 exports.createMemory = async (req, res) => {
   try {
+    if (!validFields(req.body)) return res.status(400).json({ success: false, message: 'Use a key of 1–80 characters, a value of 1–2000 characters and a valid category.' });
     const { key, value, category = 'general' } = req.body;
 
     if (!String(key || '').trim() || value === undefined || value === null || !String(value).trim()) {
@@ -34,10 +42,11 @@ exports.getMemoryById = async (req, res) => {
 
 exports.updateMemory = async (req, res) => {
   try {
+    if (!validFields(req.body, true)) return res.status(400).json({ success: false, message: 'Invalid memory fields.' });
     const updates = {};
     if (req.body.key !== undefined) updates.key = String(req.body.key).trim();
     if (req.body.value !== undefined) updates.value = req.body.value;
-    if (req.body.category !== undefined) updates.category = req.body.category;
+    if (req.body.category !== undefined) updates.category = req.body.category === 'general' ? 'other' : req.body.category;
     const memory = await Memory.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
       updates,

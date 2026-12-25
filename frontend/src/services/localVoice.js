@@ -1,3 +1,5 @@
+import { replyLanguage } from './replyVoice.js';
+
 const engines = new Map();
 let requestId = 0;
 
@@ -7,7 +9,7 @@ const runVoiceWorker = (payload, signal, transfer = []) => new Promise((resolve,
     return;
   }
 
-  const key = payload.mode.includes('transcribe') ? 'transcribe' : `speak-${payload.language}`;
+  const key = payload.mode.includes('transcribe') ? 'transcribe' : 'speak';
   let engine = engines.get(key);
   if (!engine) {
     const worker = new Worker(new URL('./voiceWorker.js', import.meta.url), { type: 'module' });
@@ -58,7 +60,7 @@ export const releaseVoiceEngines = () => {
 export const warmTranscription = (signal) => runVoiceWorker({ mode: 'warm-transcribe' }, signal);
 export const warmReplyVoice = (language, signal) => runVoiceWorker({ mode: 'warm-speak', language }, signal);
 
-export const transcribeRecording = async (audio, _language, signal) => {
+export const transcribeRecording = async (audio, language, signal) => {
   // Whisper expects mono PCM at 16 kHz. OfflineAudioContext decodes and resamples the clip.
   const context = new OfflineAudioContext(1, 1, 16000);
   const decoded = await context.decodeAudioData(await audio.arrayBuffer());
@@ -68,11 +70,11 @@ export const transcribeRecording = async (audio, _language, signal) => {
     for (let index = 0; index < samples.length; index++) samples[index] += channelData[index] / decoded.numberOfChannels;
   }
   if (!samples.some((value) => Math.abs(value) >= 0.002)) return { text: '', language: null };
-  return runVoiceWorker({ mode: 'transcribe', samples, language: 'en' }, signal, [samples.buffer]);
+  return runVoiceWorker({ mode: 'transcribe', samples, language: language === 'hi' ? 'hi' : 'en' }, signal, [samples.buffer]);
 };
 
 export const synthesizeReply = (text, signal) => runVoiceWorker({
   mode: 'speak',
   text,
-  language: 'en',
+  language: replyLanguage(text),
 }, signal);

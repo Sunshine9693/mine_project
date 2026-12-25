@@ -19,6 +19,7 @@ const NotesPage = lazy(() => import('./pages/NotesPage'));
 const TasksPage = lazy(() => import('./pages/TasksPage'));
 const RemindersPage = lazy(() => import('./pages/RemindersPage'));
 const UtilitiesPage = lazy(() => import('./pages/UtilitiesPage'));
+const MemoryPage = lazy(() => import('./pages/MemoryPage'));
 
 class RouteErrorBoundary extends React.Component {
   state = { failed: false };
@@ -96,6 +97,7 @@ const AppRoutes = () => {
           <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/assistant" element={<ProtectedRoute><Assistant /></ProtectedRoute>} />
           <Route path="/conversations" element={<ProtectedRoute><Conversations /></ProtectedRoute>} />
+          <Route path="/memory" element={<ProtectedRoute><MemoryPage /></ProtectedRoute>} />
           <Route path="/reminders" element={<ProtectedRoute><RemindersPage /></ProtectedRoute>} />
           <Route path="/notes" element={<ProtectedRoute><NotesPage /></ProtectedRoute>} />
           <Route path="/tasks" element={<ProtectedRoute><TasksPage /></ProtectedRoute>} />

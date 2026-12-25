@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Volume2, VolumeX, SlidersHorizontal } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import VoiceOrb from '../components/VoiceOrb';
@@ -15,6 +15,7 @@ import { sendAssistantRequest } from '../services/assistantClient';
 import { warmTranscription, releaseVoiceEngines } from '../services/localVoice';
 import { hasBrowserRecognition, englishLocale } from '../services/englishRecognition.js';
 import { isFemaleVoice } from '../services/replyVoice.js';
+import AttachmentPicker from '../components/AttachmentPicker';
 
 const Assistant = () => {
   const navigate = useNavigate();
@@ -36,6 +37,12 @@ const Assistant = () => {
   const [isSending, setIsSending] = useState(false);
   const [messages, setMessages] = useState([]);
   const [activeAction, setActiveAction] = useState(null);
+  const [pendingFiles, setPendingFiles] = useState([]), [contextFiles, setContextFiles] = useState([]);
+  const [uploading, setUploading] = useState(false), [webSearch, setWebSearch] = useState(false), [usePastChats, setUsePastChats] = useState(false);
+  const [recognitionLanguage, setRecognitionLanguage] = useState(() => englishLocale(user?.assistantSettings?.recognitionLanguage));
+  const [handsFree, setHandsFree] = useState(false), [resumeAfterReply, setResumeAfterReply] = useState(false);
+  const voiceEpoch = useRef(0);
+  const handsFreeRef = useRef(false); handsFreeRef.current = handsFree;
   useEffect(() => {
     const log = messageLogRef.current;
     if (log) log.scrollTop = log.scrollHeight;
@@ -47,11 +54,11 @@ const Assistant = () => {
     return () => { request.abort(); releaseVoiceEngines(); };
   }, []);
   const { supported, phase, error: recordingError, liveTranscript, start, cancel } = useVoiceRecording({
-    onTranscript: ({ text }) => {
-      prepareReplyVoice();
-      sendMessageToAI(text, 'VOICE');
+    onTranscript: ({ text, language }) => {
+      prepareReplyVoice(language);
+      sendMessageToAI(text, 'VOICE', language);
     },
-    language: englishLocale(user?.assistantSettings?.recognitionLanguage),
+    language: recognitionLanguage,
   });
   const isListening = phase === 'recording';
   const voiceBusy = phase !== 'idle';
@@ -77,6 +84,19 @@ const Assistant = () => {
     stop,
   } = useTextToSpeech({ userId: user?._id, settings: user?.assistantSettings });
 
+  const stopHandsFree = () => {
+    voiceEpoch.current++; setHandsFree(false); setResumeAfterReply(false); cancel(); stop();
+  };
+  useEffect(() => {
+    if (!handsFree || !resumeAfterReply || isSending || voiceBusy || isSpeaking || isPreparingAudio) return;
+    if (playbackError || recordingError) { setHandsFree(false); setResumeAfterReply(false); return; }
+    const timer = setTimeout(() => { setResumeAfterReply(false); start(); }, 350);
+    return () => clearTimeout(timer);
+  }, [handsFree, resumeAfterReply, isSending, voiceBusy, isSpeaking, isPreparingAudio, playbackError, recordingError, start]);
+  useEffect(() => {
+    if (handsFree && (playbackError || recordingError)) { setHandsFree(false); setResumeAfterReply(false); cancel(); }
+  }, [handsFree, playbackError, recordingError, cancel]);
+
   const currentStateLabel = useMemo(() => {
     if (isListening) return 'listening';
     if (isSpeaking) return 'speaking';
@@ -87,6 +107,7 @@ const Assistant = () => {
   useEffect(() => {
     const requestedConversationId = requestedId;
     if (!requestedConversationId || loadedIdRef.current === requestedConversationId) return;
+    setHandsFree(false); setResumeAfterReply(false); voiceEpoch.current++;
     let cancelled = false;
     cancel();
     setIsLoadingConversation(true);
@@ -98,6 +119,8 @@ const Assistant = () => {
         const { data } = await api.get(`/conversations/${requestedConversationId}`);
         if (cancelled) return;
         const loadedMessages = data.conversation?.messages || [];
+        const available = new Set((data.conversation?.attachmentIds || []).map(String));
+        setContextFiles([...new Map(loadedMessages.flatMap((item) => item.attachments || []).filter((item) => available.has(item.id)).map((item) => [item.id, item])).values()]);
         setConversationId(requestedConversationId);
         loadedIdRef.current = requestedConversationId;
         setMessages(loadedMessages);
@@ -124,26 +147,30 @@ const Assistant = () => {
     setSearchParams({ conversation: id }, { replace: true });
   };
 
-  const sendMessageToAI = async (nextText, inputType = 'TEXT') => {
-    const trimmed = String(nextText || '').trim();
-    if (!trimmed || sendingRef.current || !conversationReady || (voiceBusy && inputType !== 'VOICE')) {
+  const sendMessageToAI = async (nextText, inputType = 'TEXT', voiceLanguage = recognitionLanguage === 'hi-IN' ? 'hi' : 'en') => {
+    const trimmed = String(nextText || '').trim() || (pendingFiles.length ? 'Please explain the attached files.' : '');
+    if (!trimmed || uploading || sendingRef.current || !conversationReady || (voiceBusy && inputType !== 'VOICE')) {
       return;
     }
 
     sendingRef.current = true;
+    const epoch = voiceEpoch.current;
+    setResumeAfterReply(false);
     setIsSending(true);
     setOrbState('thinking');
     stop();
     setActiveAction(null);
     setSpeechText(trimmed);
-    setMessages((previous) => [...previous, { role: 'user', content: trimmed }]);
+    const sentFiles = [...pendingFiles];
+    setMessages((previous) => [...previous, { role: 'user', content: trimmed, attachments: sentFiles }]);
 
     try {
       const data = await sendAssistantRequest(api, {
         message: trimmed,
         conversationId,
         inputType,
-        ...(inputType === 'VOICE' ? { voiceLanguage: 'en' } : {}),
+        attachmentIds: sentFiles.map((file) => file.id), webSearch, usePastChats,
+        ...(inputType === 'VOICE' ? { voiceLanguage } : {}),
       }, { onConversation: acceptConversation });
 
       const nextConversationId = data.conversationId || conversationId;
@@ -154,15 +181,17 @@ const Assistant = () => {
       setOrbState('idle');
       setSpeechText(data.response || 'I am here to help.');
       setActiveAction(data.action || null);
+      setPendingFiles([]); setContextFiles(data.attachments || []);
       setMessages((previous) => [
         ...previous.slice(0, -1),
-        { role: 'user', content: data.transcript || trimmed },
-        { role: 'assistant', content: data.response || 'I am here to help.' },
+        { role: 'user', content: data.transcript || trimmed, attachments: sentFiles },
+        { role: 'assistant', content: data.response || 'I am here to help.', sources: data.sources || [], contextUsed: data.contextUsed || [], contextWarning: data.contextWarning },
       ]);
 
-      if (soundEnabledRef.current && (inputType === 'VOICE' || autoSpeak) && data.response) {
+      if (soundEnabledRef.current && (inputType === 'VOICE' || autoSpeak) && data.response && epoch === voiceEpoch.current) {
         speak(data.response);
       }
+      if (inputType === 'VOICE' && handsFreeRef.current && epoch === voiceEpoch.current) setResumeAfterReply(true);
 
       setToastMessage(data.action ? 'Request completed' : 'Response received');
       return true;
@@ -172,6 +201,7 @@ const Assistant = () => {
       setSpeechText(err.response?.data?.message || 'AURA could not process that request. Please try again.');
       setToastMessage('AI request failed');
       setMessages((previous) => previous.slice(0, -1));
+      setHandsFree(false); setResumeAfterReply(false);
       return false;
     } finally {
       sendingRef.current = false;
@@ -180,6 +210,7 @@ const Assistant = () => {
   };
 
   const handleToggleMic = () => {
+    if (handsFree) { stopHandsFree(); return; }
     if (isSending || !conversationReady) return;
     if (isListening) {
       cancel();
@@ -188,7 +219,7 @@ const Assistant = () => {
     if (phase !== 'idle') return;
     stop();
     preparePlayback();
-    prepareReplyVoice();
+    prepareReplyVoice(recognitionLanguage);
     start();
   };
 
@@ -208,10 +239,12 @@ const Assistant = () => {
     const clearConversation = async () => {
       stop();
       cancel();
+      setHandsFree(false); setResumeAfterReply(false); voiceEpoch.current++;
       loadedIdRef.current = null;
       setSearchParams({}, { replace: true });
       setConversationId(null);
       setMessages([]);
+      setPendingFiles([]); setContextFiles([]);
       setActiveAction(null);
       setOrbState('idle');
       setSpeechText('New conversation. Ask me anything.');
@@ -242,7 +275,7 @@ const Assistant = () => {
           <motion.button
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
-            onClick={() => { if (soundEnabled) stop(); setSoundEnabled(!soundEnabled); }}
+            onClick={() => { if (soundEnabled) { if (handsFree) stopHandsFree(); else stop(); } setSoundEnabled(!soundEnabled); }}
               aria-label={soundEnabled ? 'Mute AURA' : 'Unmute AURA'}
             className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm focus:outline-none"
           >
@@ -271,6 +304,10 @@ const Assistant = () => {
                 className={`rounded-2xl px-4 py-2 text-sm whitespace-pre-wrap break-words leading-relaxed ${message.role === 'user' ? 'ml-4 bg-aura-lavender/40 text-aura-text-primary' : 'mr-4 glass-card text-aura-text-secondary border border-white/50'}`}
               >
                 {message.content}
+                {!!message.attachments?.length && <p className="mt-2 text-xs opacity-70">Files: {message.attachments.map((file) => file.name).join(', ')}</p>}
+                {!!message.sources?.length && <div className="mt-3 flex gap-2 flex-wrap">{message.sources.map((source, i) => <a className="text-xs underline" href={source.url} key={source.url} target="_blank" rel="noopener noreferrer">[{i+1}] {source.title}</a>)}</div>}
+                {!!message.contextUsed?.length && <div className="mt-2 text-xs">Past context: {message.contextUsed.map((item) => <Link className="underline mr-2" key={item.id} to={`/assistant?conversation=${item.id}`}>{item.title}</Link>)}</div>}
+                {message.contextWarning && <p className="mt-2 text-xs">{message.contextWarning}</p>}
               </div>
             ))}
           </div>
@@ -310,8 +347,8 @@ const Assistant = () => {
                 onChange={(event) => setVoice(event.target.value)}
                 className="w-full rounded-2xl border border-white/60 bg-white/45 px-3 py-2.5 text-sm text-aura-text-primary outline-none"
               >
-                <option value="">Automatic female English voice</option>
-                {voices.filter((voice) => /^en[-_]/i.test(voice.lang) && isFemaleVoice(voice)).map((voice) => (
+                <option value="">Automatic female voice (match reply)</option>
+                {voices.filter((voice) => /^(en|hi)[-_]/i.test(voice.lang) && isFemaleVoice(voice)).map((voice) => (
                   <option key={voice.name} value={voice.name}>
                     {voice.name}
                   </option>
@@ -357,14 +394,27 @@ const Assistant = () => {
         {isLoadingConversation && <p role="status" className="text-center text-sm">Loading conversation…</p>}
         {(voiceBusy || isPreparingAudio) && <p role="status" className="mb-2 text-center text-sm">
           {phase === 'requesting' ? 'Waiting for microphone access…'
-            : isListening ? (liveTranscript || 'Listening in English…')
+            : isListening ? (liveTranscript || (recognitionLanguage === 'hi-IN' ? 'हिंदी में सुन रही हूँ…' : 'Listening in English…'))
               : isPreparingAudio ? 'Getting the voice reply ready…' : 'Understanding…'}
         </p>}
         {playbackError && latestReply && soundEnabled && !voiceBusy && !isSending && (
           <button type="button" className="mb-2 w-full text-center text-sm underline" onClick={playLatestReply}>Play reply</button>
         )}
-        {supported && !voiceBusy && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Tap the mic and speak English. AURA replies aloud when you pause.</p>}
-        <ChatInput ref={chatInputRef} disabled={isSending || voiceBusy || !conversationReady} micDisabled={!supported} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
+        {supported && !voiceBusy && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Choose English or Hindi, tap the mic and speak. AURA replies aloud when you pause.</p>}
+        <div className="w-full max-w-lg mb-3 space-y-2">
+          <div className="flex gap-2 items-center flex-wrap text-xs">
+            <select aria-label="Voice conversation language" value={recognitionLanguage} disabled={handsFree || voiceBusy || isSending} className="glass-input rounded-xl p-2" onChange={(e) => setRecognitionLanguage(e.target.value)}><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="hi-IN">हिंदी</option></select>
+            <button type="button" className="glass-card rounded-xl p-2" disabled={!handsFree && (uploading || isSending || voiceBusy || !supported || !conversationReady)} onClick={() => {
+              if (handsFree) stopHandsFree();
+              else { setHandsFree(true); setSoundEnabled(true); stop(); preparePlayback(); prepareReplyVoice(recognitionLanguage); start(); }
+            }}>{handsFree ? 'Stop hands-free' : 'Start hands-free conversation'}</button>
+          </div>
+          {handsFree && <p role="status" className="text-xs">Hands-free is on. The mic starts again after each spoken reply. Use Stop hands-free to end.</p>}
+          <AttachmentPicker pending={pendingFiles} onPending={setPendingFiles} contextFiles={contextFiles} disabled={uploading || isSending || voiceBusy || !conversationReady} onBusy={setUploading} onError={setToastMessage} />
+          {uploading && <p role="status" className="text-xs">Reading and uploading files…</p>}
+          <div className="flex gap-4 flex-wrap text-xs"><label className="flex gap-1.5"><input type="checkbox" checked={webSearch} disabled={isSending} onChange={(e) => setWebSearch(e.target.checked)} />Web-backed answer</label><label className="flex gap-1.5"><input type="checkbox" checked={usePastChats} disabled={isSending || user?.memoryEnabled === false} onChange={(e) => setUsePastChats(e.target.checked)} />Use past chats (latest 50)</label><Link to="/memory" className="underline">Memory & files</Link></div>
+        </div>
+        <ChatInput ref={chatInputRef} canSendEmpty={pendingFiles.length > 0} disabled={uploading || isSending || voiceBusy || !conversationReady} micDisabled={!supported} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
         <VoiceControls
           disabled={isSending || !conversationReady || !supported || (voiceBusy && !isListening)}
           resetDisabled={isSending || isLoadingConversation || voiceBusy}

@@ -1,4 +1,4 @@
-export const englishLocale = (locale) => /^en-(US|GB|IN|AU|CA)$/i.test(locale || '') ? locale : 'en-IN';
+export const englishLocale = (locale) => /^(en-(US|GB|IN|AU|CA)|hi-IN)$/i.test(locale || '') ? locale : 'en-IN';
 export const hasBrowserRecognition = () => Boolean(globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition);
 
 // Keep the recorded clip as a fallback if the browser's recognition service fails.

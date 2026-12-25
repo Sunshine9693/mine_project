@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, MessageSquare, Plus, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
@@ -9,6 +9,15 @@ const Conversations = () => {
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState('');
+  const [query, setQuery] = useState(''), [results, setResults] = useState(null), [searching, setSearching] = useState(false);
+  const searchEpoch = useRef(0);
+  const search = async (event) => {
+    event.preventDefault(); setSearching(true); setToastMessage('');
+    const epoch = ++searchEpoch.current;
+    try { const { data } = await api.post('/conversations/search', { query }, { timeout: 105000 }); if (epoch === searchEpoch.current) setResults(data.results); }
+    catch (error) { if (epoch === searchEpoch.current) setToastMessage(error.response?.data?.message || 'Meaning search failed.'); }
+    finally { if (epoch === searchEpoch.current) setSearching(false); }
+  };
 
   const loadConversations = async () => {
     try {
@@ -55,7 +64,9 @@ const Conversations = () => {
         </button>
       </div>
 
-      {loading ? (
+      <form onSubmit={search} className="glass-card rounded-2xl p-3 mb-4 flex gap-2"><input aria-label="Search chat meaning" required minLength={2} maxLength={500} placeholder="Find a plan, idea or related topic…" className="min-w-0 flex-1 bg-transparent outline-none" value={query} onChange={(e) => { searchEpoch.current++; setSearching(false); setQuery(e.target.value); setResults(null); }} /><button disabled={searching} className="btn-gradient-purple rounded-xl p-3">{searching ? 'Searching…' : 'Meaning search'}</button></form>
+      <p className="text-xs text-aura-text-secondary mb-4">Meaning search looks across your latest 50 saved chats. <button className="underline" onClick={() => { searchEpoch.current++; setSearching(false); setResults(null); setQuery(''); }}>Show all</button></p>
+      {results !== null ? <div className="space-y-3">{!results.length && <p>No relevant chats found.</p>}{results.map((item) => <button key={item.id} className="glass-card rounded-2xl p-4 text-left w-full" onClick={() => navigate(`/assistant?conversation=${item.id}`)}><strong>{item.title}</strong><p className="text-xs mt-2 line-clamp-3">{item.excerpt}</p></button>)}</div> : loading ? (
         <div className="py-12 text-center text-xs text-aura-text-muted">Loading conversations...</div>
       ) : conversations.length ? (
         <div className="space-y-3">

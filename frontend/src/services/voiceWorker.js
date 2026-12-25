@@ -7,7 +7,26 @@ env.backends.onnx.wasm.numThreads = globalThis.crossOriginIsolated
 
 let transcription;
 let femaleSpeech;
+let hindiPhonemizer;
 let queue = Promise.resolve();
+
+const phonemizeHindi = async (text) => {
+  hindiPhonemizer ??= (async () => {
+    const [api, { default: wasm }, { default: hindi }, { default: english }] = await Promise.all([
+      import('uccharan'), import('uccharan/uccharan.wasm?url'),
+      import('uccharan/data/hi.ucd?url'), import('uccharan/data/en-us.ucd?url'),
+    ]);
+    await api.init({ wasm });
+    const load = async (lang, url) => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Voice language data could not load.');
+      await api.loadLanguage(lang, new Uint8Array(await response.arrayBuffer()));
+    };
+    await Promise.all([load('hi', hindi), load('en-us', english)]);
+    return api;
+  })().catch((error) => { hindiPhonemizer = null; throw error; });
+  return (await hindiPhonemizer).phonemizeSync(text, { lang: 'hi', profile: 'kokoro' });
+};
 
 const loadTranscription = () => {
   transcription ??= pipeline('automatic-speech-recognition', 'Xenova/whisper-base', {
@@ -46,13 +65,19 @@ const processRequest = async (data) => {
     }
     if (data.mode === 'transcribe') {
       const transcribe = await loadTranscription();
-      // Fixed English avoids the multilingual language-detection pass.
-      const { text } = await transcribe(data.samples, { task: 'transcribe', language: 'en' });
-      self.postMessage({ id: data.id, result: { text: text.trim(), language: 'en' } });
+      const language = data.language === 'hi' ? 'hi' : 'en';
+      // An explicit language avoids accidental Urdu auto-detection.
+      const { text } = await transcribe(data.samples, { task: 'transcribe', language });
+      self.postMessage({ id: data.id, result: { text: text.trim(), language } });
       return;
     }
     const synthesize = await loadSpeech();
-    const audio = await synthesize.generate(data.text, { voice: 'af_heart' });
+    let audio;
+    if (data.language === 'hi') {
+      const phonemes = await phonemizeHindi(data.text);
+      const { input_ids } = synthesize.tokenizer(phonemes, { truncation: true });
+      audio = await synthesize.generate_from_ids(input_ids, { voice: 'hf_alpha' });
+    } else audio = await synthesize.generate(data.text, { voice: 'af_heart' });
     self.postMessage({ id: data.id, result: audio.toBlob() });
   } catch (error) {
     console.warn('[AURA voice model]', error.message);
