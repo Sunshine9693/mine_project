@@ -8,7 +8,7 @@ const QuickActionCard = ({ title, description, icon: Icon, onClick, delay = 0 })
       hover
       onClick={onClick}
       delay={delay}
-      className="flex flex-col justify-between h-[140px] md:h-[160px] cursor-pointer"
+      className="flex flex-col justify-between min-h-[132px] gap-4 p-4 md:p-5 cursor-pointer"
     >
       <div className="flex justify-between items-start w-full">
         <div className="p-2.5 rounded-2xl bg-aura-lavender/60 text-aura-deep-purple">
@@ -22,7 +22,7 @@ const QuickActionCard = ({ title, description, icon: Icon, onClick, delay = 0 })
         <h4 className="font-semibold text-sm md:text-base text-aura-text-primary mb-1">
           {title}
         </h4>
-        <p className="text-xs text-aura-text-muted line-clamp-1">
+        <p className="text-xs text-aura-text-muted line-clamp-2">
           {description}
         </p>
       </div>

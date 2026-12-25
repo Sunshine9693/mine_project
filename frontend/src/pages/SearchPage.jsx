@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
+import PageHeader from '../components/PageHeader';
 import GlassCard from '../components/GlassCard';
 import PrimaryButton from '../components/PrimaryButton';
 
@@ -23,10 +24,9 @@ export default function SearchPage() {
       if (current === requestRef.current) setError(err.response?.data?.message || 'Unable to search. Please try again.');
     } finally { if (current === requestRef.current) setLoading(false); }
   };
-  return <div className="max-w-4xl mx-auto w-full space-y-6">
-    <h1 className="text-3xl font-semibold">Search your AURA</h1>
-    <p className="text-aura-text-secondary">Find notes, tasks, reminders and conversations by their text.</p>
-    <form onSubmit={search} className="flex flex-wrap gap-3">
+  return <div className="aura-page">
+    <PageHeader title="Search your AURA" description="Find notes, tasks, reminders and conversations in one place." />
+    <form onSubmit={search} className="glass-card rounded-2xl p-3 flex flex-col sm:flex-row gap-3">
       <label htmlFor="record-search" className="sr-only">Search your records</label>
       <input id="record-search" value={query} onChange={(event) => setQuery(event.target.value)} required maxLength={200} placeholder="Search your records" className="glass-input rounded-2xl p-4 flex-1 min-w-0" />
       <PrimaryButton type="submit" disabled={loading || !query.trim()}>{loading ? 'Searching...' : 'Search'}</PrimaryButton>

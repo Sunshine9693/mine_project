@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Plus, BellRing, Trash2, PencilLine, CheckCircle2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
+import { Plus, BellRing, Trash2, PencilLine, CheckCircle2 } from 'lucide-react';
+import PageHeader from '../components/PageHeader';
 import api from '../services/api';
 import GlassCard from '../components/GlassCard';
 import PrimaryButton from '../components/PrimaryButton';
@@ -11,12 +11,16 @@ import { normalizeReminderTime } from '../services/reminderTime';
 const emptyForm = { title: '', description: '', date: '', time: '', priority: 'MEDIUM', enabled: true };
 
 const RemindersPage = () => {
-  const navigate = useNavigate();
   const { user } = useAuth();
   const [filter, setFilter] = useState('upcoming');
   const [reminders, setReminders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState(emptyForm);
+  const editorRef = useRef(null);
+  const focusEditor = () => requestAnimationFrame(() => {
+    editorRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    editorRef.current?.querySelector('input')?.focus({ preventScroll: true });
+  });
   const [editingId, setEditingId] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -82,6 +86,7 @@ const RemindersPage = () => {
       priority: reminder.priority,
       enabled: reminder.enabled,
     });
+    focusEditor();
   };
 
   const handleDelete = async (id) => {
@@ -103,16 +108,10 @@ const RemindersPage = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-2rem)] select-none max-w-5xl mx-auto w-full">
-      <div className="flex items-center justify-between mb-6">
-        <button aria-label="Back to dashboard" onClick={() => navigate('/dashboard')} className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm">
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <h2 className="text-base font-semibold tracking-wide text-aura-text-primary">Reminders</h2>
-        <div className="w-12" />
-      </div>
+    <div className="aura-page">
+      <PageHeader title="Reminders" description="Stay on top of dates, follow-ups and everyday plans."><PrimaryButton onClick={() => { setEditingId(null); setForm(emptyForm); focusEditor(); }} className="text-sm px-4 py-3" icon={<Plus className="h-4 w-4" />}>Add reminder</PrimaryButton></PageHeader>
 
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <GlassCard className="p-5">
           <label htmlFor="reminder-filter" className="sr-only">Filter reminders</label>
           <select id="reminder-filter" value={filter} onChange={(event) => setFilter(event.target.value)} className="glass-input rounded-xl p-3 mb-4 w-full">
@@ -124,7 +123,7 @@ const RemindersPage = () => {
             <div className="space-y-3">
               {visibleReminders.map((reminder) => (
                 <div key={reminder._id} className={`rounded-2xl border p-4 ${reminder.completed ? 'border-emerald-200 bg-emerald-50/30' : 'border-white/60 bg-white/30'}`}>
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="record-row flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <BellRing className="w-4 h-4 text-aura-primary-purple" />
@@ -138,7 +137,7 @@ const RemindersPage = () => {
                         {reminder.time && <span className="px-2 py-1 rounded-full bg-white/60 text-aura-text-secondary">{reminder.time}</span>}
                       </div>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="record-actions flex gap-1 shrink-0">
                       <button onClick={() => toggleComplete(reminder._id)} className="p-2 rounded-full hover:bg-white/50 text-aura-text-secondary" title="Complete reminder"><CheckCircle2 className="w-4 h-4" /></button>
                       <button onClick={() => handleEdit(reminder)} className="p-2 rounded-full hover:bg-white/50 text-aura-text-secondary" title="Edit reminder"><PencilLine className="w-4 h-4" /></button>
                       <button onClick={() => handleDelete(reminder._id)} className="p-2 rounded-full hover:bg-red-100 text-red-500" title="Delete reminder"><Trash2 className="w-4 h-4" /></button>
@@ -160,15 +159,15 @@ const RemindersPage = () => {
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form ref={editorRef} onSubmit={handleSubmit} className="space-y-4">
             <p className="text-sm text-aura-text-secondary">Schedule timezone: {user?.timezone || 'Asia/Kolkata'}. A date and time are required for active reminders.</p>
             <input value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} aria-label="Reminder title" placeholder="Reminder title" className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
             <textarea value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} aria-label="Description" placeholder="Description" rows={4} className="w-full rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none resize-none" />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input aria-label="Reminder date" required={form.enabled} type="date" value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
               <input aria-label="Reminder time" required={form.enabled} type="time" value={form.time} onChange={(event) => setForm((current) => ({ ...current, time: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <select aria-label="Priority" value={form.priority} onChange={(event) => setForm((current) => ({ ...current, priority: event.target.value }))} className="rounded-2xl border border-white/60 bg-white/50 px-4 py-3 text-sm outline-none">
                 <option value="LOW">Low</option>
                 <option value="MEDIUM">Medium</option>

@@ -6,10 +6,8 @@ import {
   Bell,
   Sparkles,
   ChevronRight,
-  Calendar,
   Search,
   MessageSquare,
-  Music,
   Calculator,
   CircleDollarSign,
   CloudSun,
@@ -177,7 +175,7 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col justify-between min-h-[calc(100vh-2rem)] select-none">
+    <div className="aura-page flex-1 flex flex-col gap-6">
       
       {/* Top Section */}
       <div className="space-y-6">
@@ -193,7 +191,7 @@ const Dashboard = () => {
           onPremiumClick={() => showToast("Premium plans are not available yet. You can keep using AURA’s current features.")}
         />
 
-        <div className="grid grid-cols-2 gap-4 md:gap-5 pt-2">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 md:gap-4 pt-2">
           {quickActions.map((action, index) => (
             <QuickActionCard
               key={action.title}
@@ -276,7 +274,7 @@ const Dashboard = () => {
                   onClick={() => navigate(`/assistant?conversation=${item._id}`)}
                   className="w-full text-left glass-card hover:bg-white/45 p-4 rounded-2xl flex items-center justify-between transition-all duration-200 cursor-pointer border border-white/40 shadow-sm"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div className="p-2 rounded-xl bg-aura-lavender/40 text-aura-soft-purple">
                       <MessageSquare className="w-4 h-4" />
                     </div>

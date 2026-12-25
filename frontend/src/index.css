@@ -7,6 +7,31 @@
 /* The mobile navigation occupies its own space instead of covering content. */
 .aura-main { height: calc(100dvh - 5rem - env(safe-area-inset-bottom)); min-height: 0; }
 .assistant-orb { transform: scale(.8); margin-block: -1rem; }
+.aura-page { width: 100%; max-width: 72rem; margin-inline: auto; padding-bottom: 1.5rem; min-width: 0; overflow-wrap: anywhere; }
+.aura-page:not(.flex) > * + * { margin-top: 1.5rem; }
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding-block: .25rem .5rem; }
+.page-header > :first-child { flex: 1 1 16rem; }
+.page-header-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.page-back { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 2.75rem; height: 2.75rem; border-radius: 1rem; border: 1px solid #fff; background: #ffffff99; color: #786985; }
+.aura-page :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea) { min-width: 0; max-width: 100%; }
+.aura-page :where(p, h2, h3, h4) { overflow-wrap: anywhere; }
+.aura-page :where(.grid) > * { min-width: 0; }
+.aura-page :where(input[type=checkbox], input[type=range]) { accent-color: #9B5DE5; }
+.aura-page textarea { resize: vertical; }
+.aura-page :where(button, a) { touch-action: manipulation; }
+.mobile-page-menu { position: fixed; inset: auto 0 1rem; width: calc(100% - 1.5rem); max-width: 32rem; max-height: calc(100dvh - 3rem); overflow-y: auto; margin-inline: auto; padding: 1.25rem; background: #f7f4ff; border: 1px solid #fff; border-radius: 1.75rem; box-shadow: 0 20px 70px #39214e33; color: #171525; }
+.mobile-page-menu::backdrop { background: #25133555; backdrop-filter: blur(4px); }
+@media (max-width: 639px) {
+  .aura-main { padding: 1.25rem 1rem; }
+  .aura-page:not(.flex) > * + * { margin-top: 1.25rem; }
+  .page-header-actions { width: 100%; }
+  .record-actions { width: 100%; justify-content: flex-end; border-top: 1px solid #ffffff99; padding-top: .5rem; }
+  .record-actions button { min-width: 2.75rem; min-height: 2.75rem; }
+  .record-row { flex-wrap: wrap; }
+  .record-row > :first-child { flex-basis: 100%; }
+  .aura-page input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), .aura-page select, .aura-page textarea { font-size: 16px; }
+  .auth-page input { font-size: 16px; }
+}
 @media (max-height: 740px) { .assistant-orb { display: none; } }
 @media (min-width: 1024px) { .aura-main { height: calc(100dvh - 4rem); } }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {

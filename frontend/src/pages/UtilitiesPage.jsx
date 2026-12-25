@@ -11,7 +11,6 @@ import {
   ArrowRight,
   Loader2,
   AlertCircle,
-  Sparkles,
   MapPin
 } from 'lucide-react';
 import GlassCard from '../components/GlassCard';
@@ -19,18 +18,19 @@ import api from '../services/api';
 import { getBrowserWeather } from '../services/weatherClient';
 import { parseUtilityNumber } from '../services/utilityNumber.js';
 import WeatherSource from '../components/WeatherSource';
+import PageHeader from '../components/PageHeader';
 
 const utilityDefinitions = [
   {
     key: 'calculator',
     title: 'Calculator',
-    description: 'Solve arithmetic and quick expressions using the live backend calculator.',
+    description: 'Solve arithmetic and everyday calculations.',
     icon: Calculator,
   },
   {
     key: 'currency',
     title: 'Currency Converter',
-    description: 'Convert between global currencies using the live exchange service.',
+    description: 'Convert between global currencies with current exchange rates.',
     icon: CircleDollarSign,
   },
   {
@@ -54,7 +54,7 @@ const utilityDefinitions = [
   {
     key: 'translator',
     title: 'Translator',
-    description: 'Translate text to real languages with the connected backend service.',
+    description: 'Translate text into the language you need.',
     icon: Languages,
   },
   {
@@ -405,44 +405,26 @@ const UtilitiesPage = () => {
   const activeUtilityName = selectedUtility.title;
 
   return (
-    <div className="flex-1 flex flex-col gap-6 min-h-[calc(100vh-2rem)] py-2">
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-aura-primary-purple">
-          <Sparkles className="h-4 w-4" />
-          Smart Utilities
-        </div>
-        <h1 className="text-2xl md:text-3xl font-bold text-aura-text-primary">Smart Utilities</h1>
-        <p className="max-w-2xl text-sm md:text-base text-aura-text-secondary">
-          Powerful tools for calculations, conversions, real-time information and search.
-        </p>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div className="aura-page">
+      <PageHeader title="Smart Utilities" description="Everyday tools for calculations, conversions and live information." />
+      <nav aria-label="Choose a utility" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 rounded-3xl border border-white/70 bg-white/35 p-2">
         {utilityDefinitions.map((item) => {
           const Icon = item.icon;
           const isActive = activeTool === item.key;
 
           return (
-            <GlassCard
+            <button
               key={item.key}
-              hover
+              type="button"
+              aria-pressed={isActive}
               onClick={() => handleSelectTool(item.key)}
-              className={`cursor-pointer border ${isActive ? 'border-violet-300 bg-violet-50/80' : 'border-white/60'} p-4`}
+              className={`flex items-center gap-2.5 min-w-0 text-left rounded-2xl border p-3 text-sm transition-colors ${isActive ? 'border-violet-200 bg-white text-aura-deep-purple shadow-sm' : 'border-transparent text-aura-text-secondary hover:bg-white/70'}`}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-aura-lavender/70 text-aura-deep-purple">
-                  <Icon className="h-5 w-5" />
-                </div>
-                <ArrowRight className="mt-1 h-4 w-4 text-aura-text-muted" />
-              </div>
-              <div className="mt-4 space-y-2">
-                <h3 className="text-base font-semibold text-aura-text-primary">{item.title}</h3>
-                <p className="text-sm leading-relaxed text-aura-text-secondary">{item.description}</p>
-              </div>
-            </GlassCard>
+              <Icon className="h-4 w-4 shrink-0" /><span>{item.title}</span>
+            </button>
           );
         })}
-      </div>
+      </nav>
 
       <GlassCard className="border border-white/60 p-5 md:p-6">
         <div className="mb-5 flex items-center justify-between gap-3">
@@ -453,6 +435,7 @@ const UtilitiesPage = () => {
             <div>
               <p className="text-[10px] uppercase tracking-[0.18em] text-aura-text-muted">Utility</p>
               <h2 className="text-xl font-semibold text-aura-text-primary">{activeUtilityName}</h2>
+              <p className="mt-1 text-sm text-aura-text-secondary">{selectedUtility.description}</p>
             </div>
           </div>
         </div>

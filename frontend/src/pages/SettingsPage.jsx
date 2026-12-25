@@ -9,6 +9,7 @@ import {
   Save,
   RefreshCcw,
 } from 'lucide-react';
+import PageHeader from '../components/PageHeader';
 import PrimaryButton from '../components/PrimaryButton';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -118,14 +119,9 @@ const SettingsPage = () => {
   };
 
   return (
-    <div className="flex-1 min-h-[calc(100vh-2rem)] py-6 px-4 md:px-6 select-none">
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-6xl space-y-6">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-xs uppercase tracking-[0.25em] text-aura-text-muted">Personalization</p>
-            <h1 className="mt-2 text-3xl font-semibold text-aura-text-primary">Profile & Settings</h1>
-          </div>
-          <div className="flex gap-2">
+    <div className="aura-page">
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+        <PageHeader title="Profile & Settings" description="Make AURA feel more like you.">
             <button
               type="button"
               onClick={handleReset}
@@ -137,8 +133,7 @@ const SettingsPage = () => {
             <PrimaryButton onClick={handleSave} disabled={saving} icon={<Save className="h-4 w-4" />}>
               {saving ? 'Saving...' : 'Save Changes'}
             </PrimaryButton>
-          </div>
-        </div>
+        </PageHeader>
 
         {status.message ? (
           <div className={`rounded-2xl border px-4 py-3 text-sm ${status.type === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>
@@ -147,7 +142,7 @@ const SettingsPage = () => {
         ) : null}
 
         <form className="space-y-6" onSubmit={handleSave}>
-          <div className="grid gap-6 xl:grid-cols-[1.5fr_0.9fr]">
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,0.9fr)]">
             <div className="space-y-6">
               <section className="glass-card rounded-[28px] border border-white/60 p-5 md:p-6">
                 <div className="mb-5 flex items-center gap-3">
@@ -167,7 +162,7 @@ const SettingsPage = () => {
                     />
                   </label>
 
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Preferred name</span>
                     <input
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition focus:border-aura-primary-purple/40"
@@ -176,7 +171,7 @@ const SettingsPage = () => {
                     />
                   </label>
 
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Email</span>
                     <input
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition"
@@ -195,7 +190,7 @@ const SettingsPage = () => {
                     />
                   </label>
 
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Birthday</span>
                     <input
                       type="date"
@@ -205,7 +200,7 @@ const SettingsPage = () => {
                     />
                   </label>
 
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Timezone</span>
                     <select
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition"
@@ -220,7 +215,7 @@ const SettingsPage = () => {
                     </select>
                   </label>
 
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Language</span>
                     <select
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition"
@@ -234,7 +229,7 @@ const SettingsPage = () => {
                     </select>
                   </label>
 
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Country</span>
                     <input
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition"
@@ -254,7 +249,7 @@ const SettingsPage = () => {
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2">
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Theme</span>
                     <select
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition"
@@ -267,7 +262,7 @@ const SettingsPage = () => {
                     </select>
                   </label>
 
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Accent color</span>
                     <div className="flex items-center gap-3 rounded-2xl border border-white/70 bg-white/35 px-3 py-2">
                       <input
@@ -313,7 +308,7 @@ const SettingsPage = () => {
                 </div>
 
                 <div className="space-y-4">
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Voice</span>
                     <select
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition"
@@ -326,7 +321,7 @@ const SettingsPage = () => {
                     </select>
                   </label>
 
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Speed</span>
                     <input
                       type="range"
@@ -361,7 +356,7 @@ const SettingsPage = () => {
                 </div>
 
                 <div className="space-y-4">
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Assistant name</span>
                     <input
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition"
@@ -370,7 +365,7 @@ const SettingsPage = () => {
                     />
                   </label>
 
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Response style</span>
                     <select
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition"
@@ -383,7 +378,7 @@ const SettingsPage = () => {
                     </select>
                   </label>
 
-                  <label className="space-y-2">
+                  <label className="block space-y-2">
                     <span className="text-xs font-medium uppercase tracking-[0.2em] text-aura-text-muted">Recognition language</span>
                     <select
                       className="glass-input w-full rounded-2xl px-4 py-3 text-sm text-aura-text-primary outline-none transition"

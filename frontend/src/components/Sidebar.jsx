@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { 
   Home, 
   Mic, 
@@ -23,6 +23,8 @@ import { useAuth } from '../context/AuthContext';
 
 const Sidebar = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const isUtilityActive = (path) => location.pathname === '/utilities' && (new URLSearchParams(location.search).get('tool') || 'calculator') === new URLSearchParams(path.split('?')[1]).get('tool');
   const { logout } = useAuth();
 
   const menuItems = [
@@ -55,7 +57,7 @@ const Sidebar = () => {
   };
 
   return (
-    <aside className="hidden lg:flex flex-col w-[260px] h-[calc(100vh-2rem)] sticky top-4 left-4 glass-card rounded-[30px] p-6 shadow-glass-card border border-white/60 select-none my-4">
+    <aside className="hidden lg:flex flex-col shrink-0 w-[232px] xl:w-[260px] h-[calc(100dvh-4rem)] sticky top-4 left-4 glass-card rounded-[30px] p-4 xl:p-5 shadow-glass-card border border-white/60 select-none my-4">
       {/* Brand Header */}
       <div className="flex items-center gap-3 mb-8 px-2">
         <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#9B5DE5] to-[#C58AF2] shadow-sm animate-breath" />
@@ -63,7 +65,7 @@ const Sidebar = () => {
       </div>
 
       {/* Nav Menu */}
-      <nav className="flex-1 space-y-1.5 overflow-y-auto pr-1">
+      <nav aria-label="Desktop navigation" className="flex-1 min-h-0 space-y-1 overflow-y-auto pr-1">
         {menuItems.map((item) => (
           <NavLink
             key={item.name}
@@ -88,20 +90,19 @@ const Sidebar = () => {
           </div>
 
           {utilityItems.map((item) => (
-            <NavLink
+            <Link
               key={item.name}
               to={item.path}
-              className={({ isActive }) =>
-                `flex items-center gap-3.5 px-4.5 py-2.5 rounded-2xl text-sm font-medium transition-all duration-300 ${
-                  isActive
+              aria-current={isUtilityActive(item.path) ? 'page' : undefined}
+              className={`flex items-center gap-3.5 px-4.5 py-2.5 rounded-2xl text-sm font-medium transition-all duration-300 ${
+                  isUtilityActive(item.path)
                     ? 'bg-aura-soft-purple/20 text-aura-deep-purple shadow-sm border-l-4 border-aura-primary-purple'
                     : 'text-aura-text-secondary hover:text-aura-primary-purple hover:bg-white/40'
-                }`
-              }
+                }`}
             >
               <item.icon className="w-[17px] h-[17px]" />
               <span>{item.name}</span>
-            </NavLink>
+            </Link>
           ))}
         </div>
       </nav>
