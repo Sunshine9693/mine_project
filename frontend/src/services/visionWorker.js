@@ -12,6 +12,7 @@ const run=async ({id,mode,image})=>{
       dtype:'q8',device:'wasm',progress_callback:(progress)=>{ if(progress.status==='progress')self.postMessage({id,progress:Math.round(progress.progress||0)}); },
     }).catch(error=>{engines.delete(mode);throw error;}));
     const engine=await engines.get(mode);
+    self.postMessage({id,progress:100,stage:'processing'});
     const input=await RawImage.fromBlob(image);
     if (background) {
       const output=await engine([input]);

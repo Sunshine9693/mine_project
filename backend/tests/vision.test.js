@@ -23,6 +23,8 @@ test('Vision uses owned images, separates OCR instructions and filters real Lens
  const denied=await call(vision.analyze,other,{attachmentId:String(image._id)});assert.equal(denied.code,404);assert.equal(aiCalls,0);
  const result=await call(vision.analyze,owner,{attachmentId:String(image._id),mode:'ocr',question:'Read this invoice'});assert.equal(result.code,200);assert.equal(result.body.result,'Invoice total: 7386');
  assert.equal((await call(vision.analyze,owner,{attachmentId:String(image._id),mode:'unsupported'})).code,400);
+ for(const mode of ['toString','__proto__',['ocr'],{}]) assert.equal((await call(vision.analyze,owner,{attachmentId:String(image._id),mode})).code,400);
+ assert.equal((await call(vision.analyze,owner,{attachmentId:String(image._id),mode:'ocr',question:{text:'Read this'}})).code,400);
  const matches=await call(vision.search,owner,{attachmentId:String(image._id)});assert.equal(matches.code,200);assert.equal(matches.body.results.length,2);assert.equal(matches.body.results[1].thumbnail,null);assert.equal(uploads,1);assert.equal(searches,1);
  assert.equal((await call(vision.search,other,{attachmentId:String(image._id)})).code,404);assert.equal(uploads,1);
  await Attachment.updateOne({_id:image._id},{size:500001});assert.equal((await call(vision.search,owner,{attachmentId:String(image._id)})).code,413);

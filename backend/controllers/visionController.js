@@ -21,8 +21,9 @@ const fail = (res, error) => {
 };
 exports.analyze = async (req,res) => {
   try {
-    const mode = req.body?.mode || 'describe';
-    if (!modes[mode]) return res.status(400).json({success:false,message:'Choose describe, OCR, screenshot or classify.'});
+    const mode = req.body?.mode ?? 'describe';
+    if (typeof mode !== 'string' || !Object.hasOwn(modes,mode)) return res.status(400).json({success:false,message:'Choose describe, OCR, screenshot or classify.'});
+    if (req.body?.question !== undefined && typeof req.body.question !== 'string') return res.status(400).json({success:false,message:'Image questions must be text.'});
     const question = String(req.body?.question || '').trim();
     if (question.length > 2000) return res.status(400).json({success:false,message:'Keep image questions under 2,000 characters.'});
     const image = await imageFor(req.user.id,req.body?.attachmentId);
