@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Volume2, VolumeX, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Volume2, VolumeX, SlidersHorizontal, X, Headphones, Globe2, History, Sparkles, ScanEye } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import VoiceOrb from '../components/VoiceOrb';
 import VoiceControls from '../components/VoiceControls';
@@ -301,7 +301,9 @@ const Assistant = () => {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => setSettingsOpen((prev) => !prev)}
-              aria-label="Open voice settings"
+            aria-label="Assistant settings"
+            aria-expanded={settingsOpen}
+            aria-controls="assistant-settings"
             className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm focus:outline-none"
           >
             <SlidersHorizontal className="w-5 h-5" />
@@ -347,11 +349,16 @@ const Assistant = () => {
       </div>
 
       {settingsOpen && (
-        <div className="w-full max-w-lg mb-4 p-4 glass-card rounded-[24px] border border-white/60">
-          <div className="mb-3 text-[10px] font-semibold uppercase tracking-[0.22em] text-aura-text-muted">
-            Voice Settings
+        <section id="assistant-settings" aria-label="Assistant settings" className="w-full p-5 glass-card rounded-[24px] border border-white/60">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Assistant settings</h3>
+            <button type="button" aria-label="Close settings" onClick={() => setSettingsOpen(false)} className="rounded-full p-2 hover:bg-aura-lavender/30"><X className="h-4 w-4" /></button>
           </div>
-
+          <div className="grid gap-3 sm:grid-cols-2 mb-5">
+            <label className="flex items-center gap-3 rounded-2xl bg-white/50 p-3 text-sm"><Globe2 className="h-4 w-4 shrink-0 text-aura-primary-purple" /><span className="flex-1">Search the web<span className="block text-xs text-aura-text-secondary">Answers with online sources</span></span><input type="checkbox" checked={webSearch} disabled={isSending} onChange={(e) => setWebSearch(e.target.checked)} className="h-4 w-4 accent-aura-primary-purple" /></label>
+            <label className="flex items-center gap-3 rounded-2xl bg-white/50 p-3 text-sm"><History className="h-4 w-4 shrink-0 text-aura-primary-purple" /><span className="flex-1">Use past chats<span className="block text-xs text-aura-text-secondary">{user?.memoryEnabled === false ? 'Enable memory to use this' : 'Context from your latest 50 chats'}</span></span><input type="checkbox" checked={usePastChats} disabled={isSending || user?.memoryEnabled === false} onChange={(e) => setUsePastChats(e.target.checked)} className="h-4 w-4 accent-aura-primary-purple" /></label>
+          </div>
+          <h4 className="mb-3 text-xs font-semibold text-aura-text-secondary">VOICE & PLAYBACK</h4>
           <div className="space-y-4">
             <div>
               <label className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-aura-text-secondary mb-2">
@@ -394,7 +401,11 @@ const Assistant = () => {
               <input type="checkbox" checked={autoSpeak} onChange={(event) => setAutoSpeak(event.target.checked)} className="h-4 w-4 accent-aura-primary-purple" />
             </label>
           </div>
-        </div>
+          <div className="mt-4 flex flex-wrap gap-3 border-t border-aura-lavender/30 pt-4 text-xs text-aura-text-secondary">
+            <Link to="/memory" className="inline-flex items-center gap-2 rounded-xl px-3 py-2 hover:bg-aura-lavender/30"><Sparkles className="h-4 w-4" />Memory & files</Link>
+            <Link to="/vision" className="inline-flex items-center gap-2 rounded-xl px-3 py-2 hover:bg-aura-lavender/30"><ScanEye className="h-4 w-4" />AURA Vision</Link>
+          </div>
+        </section>
       )}
 
       {!supported && (
@@ -416,21 +427,23 @@ const Assistant = () => {
         {playbackError && latestReply && soundEnabled && !voiceBusy && !isSending && (
           <button type="button" className="mb-2 w-full text-center text-sm underline" onClick={playLatestReply}>Play reply</button>
         )}
-        {supported && !voiceBusy && !messages.length && <p className="mb-2 text-center text-xs text-aura-text-secondary">Choose English or Hindi, tap the mic and speak. AURA replies aloud when you pause.</p>}
-        <div className="w-full max-w-lg mb-3 space-y-2">
-          <div className="flex gap-2 items-center flex-wrap text-xs">
-            <select aria-label="Voice conversation language" value={recognitionLanguage} disabled={handsFree || voiceBusy || isSending} className="glass-input rounded-xl p-2" onChange={(e) => setRecognitionLanguage(e.target.value)}><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="hi-IN">हिंदी</option></select>
-            <button type="button" className="glass-card rounded-xl p-2" disabled={!handsFree && (uploading || isSending || voiceBusy || !supported || !conversationReady)} onClick={() => {
+        {supported && !voiceBusy && !messages.length && <p className="mb-4 text-center text-xs text-aura-text-secondary">Type a message or tap the mic. AURA replies aloud.</p>}
+        <div className="rounded-[26px] border border-white/80 bg-white/40 p-2 sm:p-3 shadow-[0_8px_32px_rgba(120,80,160,0.04)]">
+          <div className="flex gap-1 items-start justify-between mb-2 text-xs">
+            <div className="min-w-0 flex-1"><AttachmentPicker compact pending={pendingFiles} onPending={setPendingFiles} contextFiles={contextFiles} disabled={uploading || isSending || voiceBusy || !conversationReady} onBusy={setUploading} onError={setToastMessage} /></div>
+            <button type="button" onClick={() => setSettingsOpen((prev) => !prev)} aria-expanded={settingsOpen} aria-controls="assistant-settings" className="inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-aura-text-secondary hover:bg-aura-lavender/30"><SlidersHorizontal className="h-4 w-4" />Options{(webSearch || usePastChats) && <span aria-label="Custom context enabled" className="h-1.5 w-1.5 rounded-full bg-aura-primary-purple" />}</button>
+          </div>
+          {uploading && <p role="status" className="mb-2 px-3 text-xs">Reading and uploading files…</p>}
+          <ChatInput showMic={false} ref={chatInputRef} canSendEmpty={pendingFiles.length > 0} disabled={uploading || isSending || voiceBusy || !conversationReady} micDisabled={!supported} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
+          <div className="mt-3 flex gap-2 items-center justify-between flex-wrap text-xs px-1">
+            <select aria-label="Voice conversation language" value={recognitionLanguage} disabled={handsFree || voiceBusy || isSending} className="min-w-0 max-w-full bg-transparent rounded-xl px-2 py-2 text-aura-text-secondary" onChange={(e) => setRecognitionLanguage(e.target.value)}><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="hi-IN">हिंदी</option></select>
+            <button type="button" aria-pressed={handsFree} className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 disabled:opacity-50 ${handsFree ? 'bg-aura-lavender/60 text-aura-primary-purple' : 'text-aura-text-secondary hover:bg-aura-lavender/30'}`} disabled={!handsFree && (uploading || isSending || voiceBusy || !supported || !conversationReady)} onClick={() => {
               if (handsFree) stopHandsFree();
               else { setHandsFree(true); setSoundEnabled(true); stop(); preparePlayback(); prepareReplyVoice(recognitionLanguage); start(); }
-            }}>{handsFree ? 'Stop hands-free' : 'Start hands-free conversation'}</button>
+            }}><Headphones className="h-4 w-4" />{handsFree ? 'Stop hands-free' : 'Hands-free'}</button>
           </div>
-          {handsFree && <p role="status" className="text-xs">Hands-free is on. The mic starts again after each spoken reply. Use Stop hands-free to end.</p>}
-          <AttachmentPicker pending={pendingFiles} onPending={setPendingFiles} contextFiles={contextFiles} disabled={uploading || isSending || voiceBusy || !conversationReady} onBusy={setUploading} onError={setToastMessage} />
-          {uploading && <p role="status" className="text-xs">Reading and uploading files…</p>}
-          <div className="flex gap-4 flex-wrap text-xs"><label className="flex gap-1.5"><input type="checkbox" checked={webSearch} disabled={isSending} onChange={(e) => setWebSearch(e.target.checked)} />Web-backed answer</label><label className="flex gap-1.5"><input type="checkbox" checked={usePastChats} disabled={isSending || user?.memoryEnabled === false} onChange={(e) => setUsePastChats(e.target.checked)} />Use past chats (latest 50)</label><Link to="/memory" className="underline">Memory & files</Link><Link to="/vision" className="underline">AURA Vision</Link></div>
+          {handsFree && <p role="status" className="mt-2 px-3 text-xs text-aura-text-secondary">Hands-free is on. The mic restarts after each reply.</p>}
         </div>
-        <ChatInput ref={chatInputRef} canSendEmpty={pendingFiles.length > 0} disabled={uploading || isSending || voiceBusy || !conversationReady} micDisabled={!supported} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
         <VoiceControls
           disabled={isSending || !conversationReady || !supported || (voiceBusy && !isListening)}
           resetDisabled={isSending || isLoadingConversation || voiceBusy}
