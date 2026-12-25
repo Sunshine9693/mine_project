@@ -2,7 +2,7 @@ import React, { useState, forwardRef } from 'react';
 import { Mic, Send } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-const ChatInput = forwardRef(({ onSend, onMicClick, disabled = false, micDisabled = false, canSendEmpty = false, placeholder = "Ask Anything..." }, ref) => {
+const ChatInput = forwardRef(({ onSend, onMicClick, disabled = false, micDisabled = false, showMic = true, canSendEmpty = false, placeholder = "Ask Anything..." }, ref) => {
   const [value, setValue] = useState('');
 
   const handleSubmit = async (e) => {
@@ -29,7 +29,7 @@ const ChatInput = forwardRef(({ onSend, onMicClick, disabled = false, micDisable
       />
 
       {/* Mic Shortcut */}
-      <motion.button
+      {showMic && <motion.button
         type="button"
         onClick={onMicClick}
         aria-label="Start voice input"
@@ -39,7 +39,7 @@ const ChatInput = forwardRef(({ onSend, onMicClick, disabled = false, micDisable
         className="p-2.5 rounded-full text-aura-text-secondary hover:text-aura-primary-purple hover:bg-aura-lavender/35 transition-colors focus:outline-none flex items-center justify-center"
       >
         <Mic className="w-5 h-5" />
-      </motion.button>
+      </motion.button>}
 
       {/* Send Message Button */}
       <motion.button
