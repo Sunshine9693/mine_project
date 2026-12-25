@@ -33,6 +33,8 @@ const Sidebar = () => {
     { name: 'Conversations', path: '/conversations', icon: MessageSquare },
     { name: 'Memory & files', path: '/memory', icon: Sparkles },
     { name: 'AURA Vision', path: '/vision', icon: Search },
+    { name: 'Live Chat', path: '/chat', icon: MessageSquare },
+    { name: 'Study Rooms', path: '/study-rooms', icon: CheckSquare },
     { name: 'Reminders', path: '/reminders', icon: Bell },
     { name: 'Notes', path: '/notes', icon: FileText },
     { name: 'Tasks', path: '/tasks', icon: CheckSquare },

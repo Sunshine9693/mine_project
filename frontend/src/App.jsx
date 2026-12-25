@@ -5,6 +5,7 @@ import MobileNavigation from './components/MobileNavigation';
 import ProtectedRoute from './components/ProtectedRoute';
 import Loader from './components/Loader';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { SocialProvider } from './context/SocialContext';
 
 const Landing = lazy(() => import('./pages/Landing'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -21,6 +22,7 @@ const RemindersPage = lazy(() => import('./pages/RemindersPage'));
 const UtilitiesPage = lazy(() => import('./pages/UtilitiesPage'));
 const MemoryPage = lazy(() => import('./pages/MemoryPage'));
 const VisionPage = lazy(() => import('./pages/VisionPage'));
+const SocialPage = lazy(() => import('./pages/SocialPage'));
 
 class RouteErrorBoundary extends React.Component {
   state = { failed: false };
@@ -102,6 +104,8 @@ const AppRoutes = () => {
           <Route path="/conversations" element={<ProtectedRoute><Conversations /></ProtectedRoute>} />
           <Route path="/memory" element={<ProtectedRoute><MemoryPage /></ProtectedRoute>} />
           <Route path="/vision" element={<ProtectedRoute><VisionPage /></ProtectedRoute>} />
+          <Route path="/chat" element={<ProtectedRoute><SocialPage mode="dm" /></ProtectedRoute>} />
+          <Route path="/study-rooms" element={<ProtectedRoute><SocialPage mode="room" /></ProtectedRoute>} />
           <Route path="/reminders" element={<ProtectedRoute><RemindersPage /></ProtectedRoute>} />
           <Route path="/notes" element={<ProtectedRoute><NotesPage /></ProtectedRoute>} />
           <Route path="/tasks" element={<ProtectedRoute><TasksPage /></ProtectedRoute>} />
@@ -122,9 +126,11 @@ const App = () => {
   return (
     <AuthProvider>
       <Router>
+        <SocialProvider>
         <LayoutWrapper>
           <AppRoutes />
         </LayoutWrapper>
+        </SocialProvider>
       </Router>
     </AuthProvider>
   );
