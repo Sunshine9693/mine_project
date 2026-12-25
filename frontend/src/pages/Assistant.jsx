@@ -43,6 +43,7 @@ const Assistant = () => {
   const [recognitionLanguage, setRecognitionLanguage] = useState(() => englishLocale(user?.assistantSettings?.recognitionLanguage));
   const [handsFree, setHandsFree] = useState(false), [resumeAfterReply, setResumeAfterReply] = useState(false);
   const voiceEpoch = useRef(0);
+  const mounted = useRef(false);
   const handsFreeRef = useRef(false); handsFreeRef.current = handsFree;
   useEffect(() => {
     const log = messageLogRef.current;
@@ -50,9 +51,10 @@ const Assistant = () => {
   }, [messages.length]);
   const sendingRef = useRef(false);
   useEffect(() => {
+    mounted.current = true;
     const request = new AbortController();
     if (!hasBrowserRecognition()) warmTranscription(request.signal).catch(() => {});
-    return () => { request.abort(); releaseVoiceEngines(); };
+    return () => { mounted.current = false; voiceEpoch.current++; handsFreeRef.current = false; request.abort(); releaseVoiceEngines(); };
   }, []);
   const { supported, phase, error: recordingError, liveTranscript, start, cancel } = useVoiceRecording({
     onTranscript: ({ text, language }) => {
@@ -178,10 +180,11 @@ const Assistant = () => {
         attachmentIds: sentFiles.map((file) => file.id), webSearch, usePastChats,
         ...(inputType === 'VOICE' ? { voiceLanguage } : {}),
       }, { onConversation: acceptConversation, streamRequest: streamVoiceChat, onDelta: (text) => {
-        if (epoch !== voiceEpoch.current) return;
+        if (!mounted.current || epoch !== voiceEpoch.current) return;
         streamed += text; setSpeechText(streamed);
         chunks.push(text);
       } });
+      if (!mounted.current) return false;
       if (streamed) chunks.finish();
 
       const nextConversationId = data.conversationId || conversationId;
@@ -207,6 +210,7 @@ const Assistant = () => {
       setToastMessage(data.action ? 'Request completed' : 'Response received');
       return true;
     } catch (err) {
+      if (!mounted.current) return false;
       stop();
       console.error('[AURA Assistant Chat Error]:', err);
       setOrbState('error');
@@ -217,7 +221,7 @@ const Assistant = () => {
       return false;
     } finally {
       sendingRef.current = false;
-      setIsSending(false);
+      if (mounted.current) setIsSending(false);
     }
   };
 
