@@ -52,6 +52,8 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
   const audioContext = useRef(null);
   const audioRequest = useRef(null);
   const audioSource = useRef(null);
+  const speechQueue = useRef([]);
+  const playing = useRef(false);
 
   const selectedVoice = useMemo(
     () => getReplyVoice('', voices, voices.find((voice) => voice.name === selectedVoiceName)).voice,
@@ -139,10 +141,19 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
   };
 
   const stop = () => {
+    speechQueue.current = []; playing.current = false;
     interrupt();
     setIsSpeaking(false);
     setIsPreparingAudio(false);
     setPlaybackError('');
+  };
+
+  const finishSpeech = () => {
+    clearTimeout(startTimer.current); utteranceRef.current = null;
+    playing.current = false;
+    setIsSpeaking(false); setIsPreparingAudio(false);
+    const next = speechQueue.current.shift();
+    if (next) { playing.current = true; playText(next); }
   };
 
   const prepareReplyVoice = (language = 'en') => {
@@ -155,6 +166,7 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
   const speakLocally = async (text) => {
     const context = audioContext.current;
     if (!context || context.state !== 'running') {
+      speechQueue.current = []; playing.current = false;
       setPlaybackError('Audio playback is blocked. Tap Play reply to try again.');
       return;
     }
@@ -180,13 +192,13 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
         gain.disconnect();
         if (audioSource.current !== source) return;
         audioSource.current = null;
-        setIsSpeaking(false);
+        finishSpeech();
       };
       source.start();
       audioSource.current = source;
       setIsSpeaking(true);
     } catch {
-      if (!request.signal.aborted) setPlaybackError('Could not play the reply. Tap Play reply to try again.');
+      if (!request.signal.aborted) { speechQueue.current = []; playing.current = false; setPlaybackError('Could not play the reply. Tap Play reply to try again.'); }
     } finally {
       if (audioRequest.current === request) {
         audioRequest.current = null;
@@ -195,8 +207,7 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     }
   };
 
-  const speak = (text) => {
-    stop();
+  const playText = (text) => {
     const cleanText = toSpeechText(text);
     if (!cleanText) return;
     const synthesis = globalThis.speechSynthesis;
@@ -223,7 +234,7 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
 
     const playFallback = () => {
       if (utteranceRef.current !== utterance) return;
-      stop();
+      interrupt();
       speakLocally(cleanText);
     };
     utterance.onstart = () => {
@@ -234,7 +245,7 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     };
     utterance.onend = () => {
       if (utteranceRef.current !== utterance) return;
-      stop();
+      finishSpeech();
     };
     utterance.onerror = playFallback;
     startTimer.current = setTimeout(playFallback, 1800);
@@ -245,6 +256,14 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
       playFallback();
     }
   };
+
+  const enqueueSpeech = (text) => {
+    const clean = toSpeechText(text);
+    if (!clean) return;
+    speechQueue.current.push(clean);
+    if (!playing.current) { playing.current = true; playText(speechQueue.current.shift()); }
+  };
+  const speak = (text) => { stop(); enqueueSpeech(text); };
 
   return {
     voices,
@@ -262,6 +281,7 @@ export const useTextToSpeech = ({ userId = 'guest', settings = {} } = {}) => {
     isPreparingAudio,
     playbackError,
     speak,
+    enqueueSpeech,
     preparePlayback,
     prepareReplyVoice,
     stop,

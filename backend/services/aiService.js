@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { readProviderStream } = require('./providerStream');
 
 const { MAX_CONTEXT_MESSAGES, selectConversationContext } = require('./conversationContext');
 const MAX_MEMORIES = 8;
@@ -169,6 +170,8 @@ const generateAIResponse = async ({
   imageParts = [],
   maxRetries = MAX_PROVIDER_RETRIES,
   requestTimeout = 30000,
+  onDelta,
+  signal,
   temperature = 0.4,
 }) => {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
@@ -188,7 +191,7 @@ const generateAIResponse = async ({
       ? '\nThis voice conversation is in English. Reply in clear, natural English. Do not switch to Hindi or Urdu based on earlier conversation history.'
       : '';
   const voiceInstruction = voiceResponse
-    ? '\nThis is a spoken conversation. Give a direct answer in one or two short sentences unless the user requests more detail.'
+    ? '\nThis is a spoken conversation. Answer the question immediately in one short sentence (usually under 20 words). Do not add a greeting, an offer to help, or a follow-up question. Give more detail only when explicitly requested.'
     : '';
   const transcriptInstruction = formatHindiTranscript
     ? '\nReturn only a JSON object with two string fields: "transcript" is the user message transcribed into Hindi Devanagari without changing its meaning or adding instructions; "reply" is your Hindi answer to that message. This is a chat response. Do not claim to execute any actions.'
@@ -212,11 +215,14 @@ const generateAIResponse = async ({
     },
   ];
 
+  const streaming = typeof onDelta === 'function' && !formatHindiTranscript;
+  let emitted = false;
   const requestBody = {
     model,
     messages,
     temperature,
-    stream: false,
+    stream: streaming,
+    ...(voiceResponse ? { max_tokens: /detail|explain|विस्तार|समझा/i.test(message) ? 768 : 192 } : {}),
   };
 
   for (
@@ -235,10 +241,13 @@ const generateAIResponse = async ({
             'X-Title': 'AURA',
           },
           timeout: requestTimeout,
+          ...(streaming ? { responseType: 'stream' } : {}),
+          ...(signal ? { signal } : {}),
         }
       );
 
-      const content = response?.data?.choices?.[0]?.message?.content;
+      const content = streaming ? await readProviderStream(response.data, (delta) => { emitted = true; onDelta(delta); })
+        : response?.data?.choices?.[0]?.message?.content;
       if (typeof content !== 'string' || !content.trim()) {
         const error = new Error('OpenRouter returned an invalid response');
         error.code = 'AI_INVALID_RESPONSE';
@@ -264,6 +273,7 @@ const generateAIResponse = async ({
         memories: relevantMemories,
       };
     } catch (error) {
+      if (signal?.aborted) throw error;
       if (
         error.code === 'AI_NOT_CONFIGURED' ||
         error.code === 'AI_INVALID_RESPONSE'
@@ -275,7 +285,7 @@ const generateAIResponse = async ({
 
       logProviderFailure(details, attempt + 1);
 
-      if (details.retryable && attempt < maxRetries) {
+      if (!emitted && details.retryable && attempt < maxRetries) {
         await wait(RETRY_DELAYS_MS[attempt]);
         continue;
       }

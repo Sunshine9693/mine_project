@@ -5,7 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import VoiceOrb from '../components/VoiceOrb';
 import VoiceControls from '../components/VoiceControls';
 import Toast from '../components/Toast';
-import api from '../services/api';
+import api, { streamVoiceChat } from '../services/api';
+import { createSpeechChunks } from '../services/assistantStream.js';
 import { useVoiceRecording } from '../hooks/useVoiceRecording';
 import { useTextToSpeech } from '../hooks/useTextToSpeech';
 import ChatInput from '../components/ChatInput';
@@ -81,6 +82,7 @@ const Assistant = () => {
     prepareReplyVoice,
     setAutoSpeak,
     speak,
+    enqueueSpeech,
     stop,
   } = useTextToSpeech({ userId: user?._id, settings: user?.assistantSettings });
 
@@ -162,6 +164,10 @@ const Assistant = () => {
     setActiveAction(null);
     setSpeechText(trimmed);
     const sentFiles = [...pendingFiles];
+    let streamed = '', spoken = false;
+    const chunks = createSpeechChunks((sentence) => {
+      if (soundEnabledRef.current && epoch === voiceEpoch.current && !/\p{Script=Arabic}/u.test(sentence)) { enqueueSpeech(sentence); spoken = true; }
+    });
     setMessages((previous) => [...previous, { role: 'user', content: trimmed, attachments: sentFiles }]);
 
     try {
@@ -171,7 +177,12 @@ const Assistant = () => {
         inputType,
         attachmentIds: sentFiles.map((file) => file.id), webSearch, usePastChats,
         ...(inputType === 'VOICE' ? { voiceLanguage } : {}),
-      }, { onConversation: acceptConversation });
+      }, { onConversation: acceptConversation, streamRequest: streamVoiceChat, onDelta: (text) => {
+        if (epoch !== voiceEpoch.current) return;
+        streamed += text; setSpeechText(streamed);
+        chunks.push(text);
+      } });
+      if (streamed) chunks.finish();
 
       const nextConversationId = data.conversationId || conversationId;
       if (nextConversationId) {
@@ -189,13 +200,14 @@ const Assistant = () => {
       ]);
 
       if (soundEnabledRef.current && (inputType === 'VOICE' || autoSpeak) && data.response && epoch === voiceEpoch.current) {
-        speak(data.response);
+        if (!spoken) speak(data.response);
       }
       if (inputType === 'VOICE' && handsFreeRef.current && epoch === voiceEpoch.current) setResumeAfterReply(true);
 
       setToastMessage(data.action ? 'Request completed' : 'Response received');
       return true;
     } catch (err) {
+      stop();
       console.error('[AURA Assistant Chat Error]:', err);
       setOrbState('error');
       setSpeechText(err.response?.data?.message || 'AURA could not process that request. Please try again.');
@@ -412,7 +424,7 @@ const Assistant = () => {
           {handsFree && <p role="status" className="text-xs">Hands-free is on. The mic starts again after each spoken reply. Use Stop hands-free to end.</p>}
           <AttachmentPicker pending={pendingFiles} onPending={setPendingFiles} contextFiles={contextFiles} disabled={uploading || isSending || voiceBusy || !conversationReady} onBusy={setUploading} onError={setToastMessage} />
           {uploading && <p role="status" className="text-xs">Reading and uploading files…</p>}
-          <div className="flex gap-4 flex-wrap text-xs"><label className="flex gap-1.5"><input type="checkbox" checked={webSearch} disabled={isSending} onChange={(e) => setWebSearch(e.target.checked)} />Web-backed answer</label><label className="flex gap-1.5"><input type="checkbox" checked={usePastChats} disabled={isSending || user?.memoryEnabled === false} onChange={(e) => setUsePastChats(e.target.checked)} />Use past chats (latest 50)</label><Link to="/memory" className="underline">Memory & files</Link></div>
+          <div className="flex gap-4 flex-wrap text-xs"><label className="flex gap-1.5"><input type="checkbox" checked={webSearch} disabled={isSending} onChange={(e) => setWebSearch(e.target.checked)} />Web-backed answer</label><label className="flex gap-1.5"><input type="checkbox" checked={usePastChats} disabled={isSending || user?.memoryEnabled === false} onChange={(e) => setUsePastChats(e.target.checked)} />Use past chats (latest 50)</label><Link to="/memory" className="underline">Memory & files</Link><Link to="/vision" className="underline">AURA Vision</Link></div>
         </div>
         <ChatInput ref={chatInputRef} canSendEmpty={pendingFiles.length > 0} disabled={uploading || isSending || voiceBusy || !conversationReady} micDisabled={!supported} onSend={sendMessageToAI} onMicClick={handleToggleMic} />
         <VoiceControls

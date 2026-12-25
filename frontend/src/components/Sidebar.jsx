@@ -30,6 +30,7 @@ const Sidebar = () => {
     { name: 'Assistant', path: '/assistant', icon: Mic },
     { name: 'Conversations', path: '/conversations', icon: MessageSquare },
     { name: 'Memory & files', path: '/memory', icon: Sparkles },
+    { name: 'AURA Vision', path: '/vision', icon: Search },
     { name: 'Reminders', path: '/reminders', icon: Bell },
     { name: 'Notes', path: '/notes', icon: FileText },
     { name: 'Tasks', path: '/tasks', icon: CheckSquare },

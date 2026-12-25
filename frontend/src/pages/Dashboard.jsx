@@ -94,6 +94,7 @@ const Dashboard = () => {
     { title: 'New Task', description: 'Plan work and goals', icon: CheckSquare, path: '/tasks' },
     { title: 'New Reminder', description: 'Stay on schedule', icon: Bell, path: '/reminders' },
     { title: 'Ask AURA', description: 'Use AI for productivity', icon: Sparkles, path: '/assistant' },
+    { title: 'AURA Vision', description: 'Analyze images and use image tools', icon: Search, path: '/vision' },
   ];
 
   const utilityQuickActions = [

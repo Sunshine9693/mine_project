@@ -1,7 +1,8 @@
 import { getBrowserWeather } from './weatherClient.js';
 
-export const sendAssistantRequest = async (client, payload, { weatherRequest = getBrowserWeather, onConversation = () => {} } = {}) => {
+export const sendAssistantRequest = async (client, payload, { weatherRequest = getBrowserWeather, onConversation = () => {}, streamRequest, onDelta } = {}) => {
   try {
+    if (payload.inputType === 'VOICE' && streamRequest) return await streamRequest(payload, onDelta);
     return (await client.post('/ai/chat', payload, { timeout: 105000 })).data;
   } catch (error) {
     const fallback = error.response?.data;

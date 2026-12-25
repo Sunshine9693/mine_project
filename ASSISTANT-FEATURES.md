@@ -24,6 +24,8 @@ Existing Firebase, MongoDB and OpenRouter configuration is reused. `OPENROUTER_M
 - Choose English (India/US) or Hindi, then tap the mic. Final native recognition is preferred; local Whisper is the fallback. Spoken replies prefer a known female browser voice matching the reply language. Local Kokoro provides English `af_heart` and Hindi `hf_alpha` fallback voices.
 - Start hands-free conversation reopens the mic after the spoken reply ends. Stop hands-free cancels mic/audio and prevents automatic restarts, including during a pending AI request.
 - The flow is turn-based. It does not provide streaming audio or full-duplex interruption. Browser recognition availability, permissions, network and local CPU affect latency. Local model downloads and CPU synthesis can take tens of seconds.
+- Voice chat now streams AI text and queues complete sentences for speech before the complete answer finishes. Replies default to one short answer without an automatic follow-up question. Database actions still return their verified final result. Stopping hands-free cancels queued speech; failed/interrupted streams do not appear as saved replies.
+- A narrow Hindi chat-only repair removes a dangling wake-name misrecognition after a complete question, such as `भारत की राजधानी क्या है और`. Actual conjunctions and productivity command contents are preserved.
 
 ## Validation
 

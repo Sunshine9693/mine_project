@@ -17,6 +17,7 @@ const Attachment = require('../models/Attachment');
 const { ownedFiles, metadata, contextParts } = require('../services/attachmentService');
 const { getSearchResults } = require('../services/searchService');
 const { searchHistory } = require('../services/historyRetrieval');
+const { normalizeVoiceTranscript } = require('../services/voiceTranscript');
 
 const MAX_MESSAGE_LENGTH = 8000;
 const ACTION_INTENTS = new Set([
@@ -380,6 +381,21 @@ const errorResponse = (error) => {
 
 exports.chat = async (req, res) => {
   let activeConversation;
+  let streaming = false;
+  const streamRequest = req.body?.stream === true && req.body?.inputType === 'VOICE';
+  const abort = new AbortController();
+  if (streamRequest && res.on) res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+  const emit = (event, data) => {
+    if (res.destroyed) return;
+    if (!streaming) {
+      streaming = true;
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders?.();
+    }
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
   try {
     let message = normalizeText(req.body.message);
     if (!message) return res.status(400).json({ success: false, message: 'Message is required' });
@@ -394,6 +410,7 @@ exports.chat = async (req, res) => {
       ? (req.body.voiceLanguage === 'en' ? 'en'
         : req.body.voiceLanguage === 'hi' || /\p{Script=Devanagari}/u.test(message) ? 'hi' : undefined)
       : undefined;
+    if (inputType === 'VOICE' && detectIntent(message) === 'CHAT' && !isUnsupportedActionRequest(message)) message = normalizeVoiceTranscript(message, voiceLanguage);
     const enhancedChat = (Array.isArray(req.body.attachmentIds) && req.body.attachmentIds.length) || req.body.webSearch === true;
     const detected = detectIntent(message);
     const intent = enhancedChat && !['productivity', 'memory'].includes(getIntentHandler(detected)) ? 'CHAT' : detected;
@@ -435,6 +452,9 @@ exports.chat = async (req, res) => {
           extraContext, imageParts: fileContext.images,
           voiceResponse: inputType === 'VOICE',
           formatHindiTranscript: voiceLanguage === 'hi' && !/\p{Script=Devanagari}/u.test(message),
+          ...(streamRequest ? { signal: abort.signal, onDelta: (text) => {
+            if (voiceLanguage !== 'hi' || !/\p{Script=Arabic}/u.test(text)) emit('delta', { text });
+          } } : {}),
         });
         if (voiceLanguage === 'hi') {
           // Some providers ignore the combined JSON instruction. Repair only those
@@ -489,7 +509,7 @@ exports.chat = async (req, res) => {
     await conversation.save();
     if (files.length) await Attachment.updateMany({ _id: { $in: files.map((file) => file._id) }, userId }, { $set: { conversationId: conversation._id, expiresAt: null } });
 
-    return res.status(200).json({
+    const payload = {
       success: true,
       response: result.message,
       ...(voiceLanguage === 'hi' ? { transcript: message } : {}),
@@ -501,10 +521,13 @@ exports.chat = async (req, res) => {
       sources: sources.map(({ title, url }) => ({ title, url })),
       contextUsed: contextUsed.map(({ id, title }) => ({ id, title })),
       ...(contextWarning ? { contextWarning } : {}),
-    });
+    };
+    if (streaming) { emit('done', payload); return res.end(); }
+    return res.status(200).json(payload);
   } catch (error) {
     const safeError = errorResponse(error);
     console.error('[AURA AI Controller Error]:', error.code || error.message);
+    if (streaming) { emit('error', { success: false, code: safeError.code, message: safeError.message }); return res.end(); }
     return res.status(safeError.status).json({ success: false, code: safeError.code, message: safeError.message, ...(error.weatherFallback && activeConversation ? { weatherFallback: error.weatherFallback, conversationId: activeConversation._id } : {}) });
   }
 };
