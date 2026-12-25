@@ -25,6 +25,7 @@ require('dotenv').config({
 // ============================================================
 
 const app = express();
+const httpServer = require('http').createServer(app);
 
 const DEFAULT_PORT = 5002;
 const PORT = Number(process.env.PORT) || DEFAULT_PORT;
@@ -140,7 +141,7 @@ app.use(
 // ============================================================
 
 const defaultJsonParser = express.json();
-app.use((req, res, next) => req.path.replace(/\/$/, '') === '/api/ai/attachments' ? next() : defaultJsonParser(req, res, next));
+app.use((req, res, next) => req.path.replace(/\/$/, '') === '/api/ai/attachments' || req.path.startsWith('/api/social/') ? next() : defaultJsonParser(req, res, next));
 
 
 // ============================================================
@@ -162,7 +163,7 @@ const globalLimiter = rateLimit({
   },
 });
 
-app.use('/api', globalLimiter);
+app.use('/api', (req, res, next) => req.path.startsWith('/social/') ? next() : globalLimiter(req, res, next));
 
 
 // ============================================================
@@ -403,6 +404,10 @@ app.use(
 
 
 // Public health check should remain available without auth.
+const { createSocialRealtime } = require('./services/socialRealtime');
+app.set('socialRealtime', createSocialRealtime(httpServer, { origins: allowedClientOrigins }));
+app.use('/api/social', require('./routes/social').createSocialRouter());
+
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
@@ -430,7 +435,7 @@ app.use(errorMiddleware);
 // ============================================================
 
 if (require.main === module) {
-  app.listen(PORT, () => {
+  httpServer.listen(PORT, () => {
     console.log(
       `[AURA API] Server is running on port ${PORT}`
     );

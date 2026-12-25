@@ -21,6 +21,23 @@
 .aura-page :where(button, a) { touch-action: manipulation; }
 .mobile-page-menu { position: fixed; inset: auto 0 1rem; width: calc(100% - 1.5rem); max-width: 32rem; max-height: calc(100dvh - 3rem); overflow-y: auto; margin-inline: auto; padding: 1.25rem; background: #f7f4ff; border: 1px solid #fff; border-radius: 1.75rem; box-shadow: 0 20px 70px #39214e33; color: #171525; }
 .mobile-page-menu::backdrop { background: #25133555; backdrop-filter: blur(4px); }
+.social-workspace { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 1rem; min-height: 32rem; height: max(32rem, calc(100dvh - 17rem)); }
+.social-page .page-header { flex-wrap: nowrap; }
+.social-page .page-header-actions { width: auto; flex-shrink: 0; }
+.social-list { overflow-y: auto; min-height: 0; }
+.social-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.social-chat-header { display: flex; align-items: center; gap: .75rem; padding: 1rem; border-bottom: 1px solid #ffffff99; flex-shrink: 0; }
+.social-message-log { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .75rem; overflow-wrap: anywhere; }
+.social-message { width: fit-content; max-width: 85%; align-self: flex-start; padding: .85rem 1rem; border: 1px solid #ffffffcc; border-radius: 1.25rem 1.25rem 1.25rem .25rem; background: #ffffffaa; }
+.social-message.own { align-self: flex-end; background: #eee3fb; border-radius: 1.25rem 1.25rem .25rem 1.25rem; }
+.social-composer { flex-shrink: 0; border-top: 1px solid #ffffffcc; padding: .75rem; background: #ffffff55; }
+.social-study { padding: 1.25rem; overflow-y: auto; flex: 1; min-height: 0; }
+.social-study > * { flex-shrink: 0; }
+@media (max-width: 1023px) {
+  .social-workspace { grid-template-columns: minmax(0, 1fr); height: max(30rem, calc(100dvh - 19rem)); min-height: 30rem; }
+  .social-workspace:not(.has-active) .social-main { display: none; }
+  .social-workspace.has-active .social-list { display: none; }
+}
 @media (max-width: 639px) {
   .aura-main { padding: 1.25rem 1rem; }
   .aura-page:not(.flex) > * + * { margin-top: 1.25rem; }

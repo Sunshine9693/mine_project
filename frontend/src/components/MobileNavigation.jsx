@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Home, Mic, History, FileText, Sparkles, Menu, X, Bell, CheckSquare, Search, Settings, BarChart2, ScanEye, Brain } from 'lucide-react';
+import { Home, Mic, History, FileText, Sparkles, Menu, X, Bell, CheckSquare, Search, Settings, BarChart2, ScanEye, Brain, MessageCircle, Users } from 'lucide-react';
 
 const MobileNavigation = () => {
   const [open, setOpen] = useState(false);
@@ -24,6 +24,8 @@ const MobileNavigation = () => {
     { name: 'History', path: '/conversations', icon: History },
   ];
   const moreTabs = [
+    { name: 'Live Chat', path: '/chat', icon: MessageCircle },
+    { name: 'Study Rooms', path: '/study-rooms', icon: Users },
     { name: 'Notes', path: '/notes', icon: FileText },
     { name: 'Tasks', path: '/tasks', icon: CheckSquare },
     { name: 'Reminders', path: '/reminders', icon: Bell },
