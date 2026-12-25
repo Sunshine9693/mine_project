@@ -2,14 +2,13 @@ import React, { useState, forwardRef } from 'react';
 import { Mic, Send } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-const ChatInput = forwardRef(({ onSend, onMicClick, disabled = false, micDisabled = false, placeholder = "Ask Anything..." }, ref) => {
+const ChatInput = forwardRef(({ onSend, onMicClick, disabled = false, micDisabled = false, canSendEmpty = false, placeholder = "Ask Anything..." }, ref) => {
   const [value, setValue] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!value.trim() || disabled) return;
-    if (onSend) onSend(value);
-    setValue('');
+    if ((!value.trim() && !canSendEmpty) || disabled) return;
+    if (onSend && await onSend(value) !== false) setValue('');
   };
 
   return (
@@ -46,7 +45,7 @@ const ChatInput = forwardRef(({ onSend, onMicClick, disabled = false, micDisable
       <motion.button
         type="submit"
         aria-label="Send message"
-        disabled={!value.trim() || disabled}
+        disabled={(!value.trim() && !canSendEmpty) || disabled}
         whileHover={{ scale: value.trim() ? 1.05 : 1 }}
         whileTap={{ scale: value.trim() ? 0.95 : 1 }}
         className={`p-2.5 rounded-full flex items-center justify-center transition-colors focus:outline-none ${

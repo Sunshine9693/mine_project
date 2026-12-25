@@ -13,6 +13,10 @@ const User = require('../models/User');
 const { routeAction } = require('../services/actionRouter');
 const { translate } = require('../services/translationService');
 const { escapeRegex, parseRecordTarget, findRecordTarget } = require('../services/recordTarget');
+const Attachment = require('../models/Attachment');
+const { ownedFiles, metadata, contextParts } = require('../services/attachmentService');
+const { getSearchResults } = require('../services/searchService');
+const { searchHistory } = require('../services/historyRetrieval');
 
 const MAX_MESSAGE_LENGTH = 8000;
 const ACTION_INTENTS = new Set([
@@ -66,7 +70,11 @@ const ensureConversation = async ({ conversationId, userId, message }) => {
 const parseMemoryInstruction = (message) => {
   const content = message.replace(/^(remember|store in memory|save to memory)\s+(that\s+|this\s+)?/i, '').trim();
   const preference = content.match(/(?:i\s+)?prefer\s+(.+?)(?:\s+answers?|\s+explanations?)?$/i);
-  if (preference) return { key: 'response_style', value: 'concise', category: 'preference' };
+  if (preference) {
+    if (/^(concise|short|brief)$/i.test(preference[1])) return { key: 'response_style', value: 'concise', category: 'preference' };
+    if (/^(detailed|long|in depth)$/i.test(preference[1])) return { key: 'response_style', value: 'detailed', category: 'preference' };
+    return { key: `preference_${preference[1].toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 60)}`, value: preference[1], category: 'preference' };
+  }
 
   const favorite = content.match(/my\s+favorite\s+([\w\s]+?)\s+is\s+(.+)/i);
   if (favorite) return { key: `favorite_${favorite[1].trim().replace(/\s+/g, '_').toLowerCase()}`, value: favorite[2].trim(), category: 'preference' };
@@ -378,19 +386,26 @@ exports.chat = async (req, res) => {
     if (!req.user?.id) return res.status(401).json({ success: false, message: 'Not authorized' });
 
     const userId = req.user.id;
+    if (req.body.attachmentIds !== undefined && (!Array.isArray(req.body.attachmentIds) || req.body.attachmentIds.length > 3)) {
+      return res.status(400).json({ success: false, message: 'Choose at most three new files per message.' });
+    }
     const inputType = req.body.inputType === 'VOICE' ? 'VOICE' : 'TEXT';
     const voiceLanguage = inputType === 'VOICE'
       ? (req.body.voiceLanguage === 'en' ? 'en'
         : req.body.voiceLanguage === 'hi' || /\p{Script=Devanagari}/u.test(message) ? 'hi' : undefined)
       : undefined;
-    const intent = detectIntent(message);
+    const enhancedChat = (Array.isArray(req.body.attachmentIds) && req.body.attachmentIds.length) || req.body.webSearch === true;
+    const detected = detectIntent(message);
+    const intent = enhancedChat && !['productivity', 'memory'].includes(getIntentHandler(detected)) ? 'CHAT' : detected;
     const handler = getIntentHandler(intent);
     const conversation = await ensureConversation({ conversationId: req.body.conversationId, userId, message });
+    const selectedIds = [...new Set([...(conversation.attachmentIds || []).map(String), ...(req.body.attachmentIds || [])])];
+    const files = selectedIds.length ? await ownedFiles(userId, selectedIds, conversation._id) : [];
     activeConversation = conversation;
     const history = conversation.messages.map(({ role, content, type }) => ({ role, content, type }));
-    conversation.messages.push({ role: 'user', content: message, type: 'message', inputType });
+    conversation.messages.push({ role: 'user', content: message, type: 'message', inputType, attachments: files.map(metadata) });
 
-    let result;
+    let result, sources = [], contextUsed = [], contextWarning;
     if (handler === 'action') {
       result = await routeAction({
         intent,
@@ -402,11 +417,22 @@ exports.chat = async (req, res) => {
         result = memoryResponse('CLARIFICATION', 'I have not saved or changed anything. Please use a clear command, for example: Create a note: your text; Create a task: your task; or Remind me tomorrow at 10 AM to review notes.');
       } else {
         const [user, memories] = await Promise.all([
-          User.findById(userId).select('name preferences assistantSettings').lean(),
+          User.findById(userId).select('name preferences assistantSettings memoryEnabled').lean(),
           Memory.find({ userId }).sort({ updatedAt: -1 }).limit(50).lean(),
         ]);
+        const fileContext = contextParts(files, message);
+        if (req.body.webSearch === true) sources = (await getSearchResults(message)).slice(0, 5);
+        if (req.body.usePastChats === true && user?.memoryEnabled !== false) {
+          try { contextUsed = (await searchHistory(userId, message, conversation._id)).slice(0, 3); }
+          catch { contextWarning = 'Past chat lookup was unavailable; this answer uses the current chat and any enabled saved memories.'; }
+        }
+        const extraContext = [fileContext.text,
+          sources.length ? `WEB SOURCES (search snippets only):\n${sources.map((source, index) => `[${index + 1}] ${source.title}\n${source.url}\n${source.snippet}`).join('\n')}` : req.body.webSearch === true ? 'WEB SEARCH: No sources were returned. Tell the user live information could not be verified; do not invent sources or current facts.' : '',
+          contextUsed.length ? `PAST CHATS:\n${contextUsed.map((item) => `[Past chat: ${item.title}]\n${item.excerpt}`).join('\n')}` : '',
+        ].filter(Boolean).join('\n\n');
         const aiResult = await generateAIResponse({
-          message, history, user: user || {}, memories, voiceLanguage,
+          message, history, user: user || {}, memories: user?.memoryEnabled === false ? [] : memories, voiceLanguage,
+          extraContext, imageParts: fileContext.images,
           voiceResponse: inputType === 'VOICE',
           formatHindiTranscript: voiceLanguage === 'hi' && !/\p{Script=Devanagari}/u.test(message),
         });
@@ -443,7 +469,7 @@ exports.chat = async (req, res) => {
     } else if (handler === 'productivity') {
       result = await performProductivityIntent({ intent, message: normalizeCommand(message), userId });
     } else if (handler === 'memory') {
-      result = await performMemoryIntent({ intent, message, userId });
+      result = await performMemoryIntent({ intent, message: normalizeCommand(message), userId });
     } else {
       result = memoryResponse('UNKNOWN_COMMAND', 'I am not sure how to help with that command.', null);
     }
@@ -458,8 +484,10 @@ exports.chat = async (req, res) => {
       }
     }
 
-    conversation.messages.push({ role: 'assistant', content: result.message, type: 'message', inputType });
+    conversation.messages.push({ role: 'assistant', content: result.message, type: 'message', inputType, sources: sources.map(({ title, url }) => ({ title, url })) });
+    conversation.attachmentIds = files.map((file) => file._id);
     await conversation.save();
+    if (files.length) await Attachment.updateMany({ _id: { $in: files.map((file) => file._id) }, userId }, { $set: { conversationId: conversation._id, expiresAt: null } });
 
     return res.status(200).json({
       success: true,
@@ -469,6 +497,10 @@ exports.chat = async (req, res) => {
       action: result.action,
       intent,
       conversationId: conversation._id,
+      attachments: files.map(metadata),
+      sources: sources.map(({ title, url }) => ({ title, url })),
+      contextUsed: contextUsed.map(({ id, title }) => ({ id, title })),
+      ...(contextWarning ? { contextWarning } : {}),
     });
   } catch (error) {
     const safeError = errorResponse(error);

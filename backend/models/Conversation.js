@@ -32,6 +32,8 @@ const MessageSchema = new mongoose.Schema({
     enum: ['TEXT', 'VOICE'],
     default: 'TEXT',
   },
+  attachments: [{ id: String, name: String, kind: String, pages: Number, _id: false }],
+  sources: [{ title: String, url: String, _id: false }],
 }, { _id: false });
 
 const ConversationSchema = new mongoose.Schema({
@@ -45,6 +47,7 @@ const ConversationSchema = new mongoose.Schema({
     default: 'New conversation',
   },
   messages: [MessageSchema],
+  attachmentIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Attachment' }],
 }, {
   timestamps: true,
 });

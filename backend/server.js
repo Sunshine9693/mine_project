@@ -139,7 +139,8 @@ app.use(
 // BODY PARSER
 // ============================================================
 
-app.use(express.json());
+const defaultJsonParser = express.json();
+app.use((req, res, next) => req.path.replace(/\/$/, '') === '/api/ai/attachments' ? next() : defaultJsonParser(req, res, next));
 
 
 // ============================================================

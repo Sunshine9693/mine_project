@@ -1,5 +1,13 @@
 const Conversation = require('../models/Conversation');
 const mongoose = require('mongoose');
+const { searchHistory } = require('../services/historyRetrieval');
+
+exports.search = async (req, res) => {
+  const query = String(req.body?.query || '').trim();
+  if (query.length < 2 || query.length > 500) return res.status(400).json({ success: false, message: 'Enter a search between 2 and 500 characters.' });
+  try { res.json({ success: true, results: await searchHistory(req.user.id, query), scope: 50 }); }
+  catch (error) { res.status(error.status || 502).json({ success: false, message: 'Meaning search is unavailable. Please try again.' }); }
+};
 
 const validateId = (id) => mongoose.isValidObjectId(id);
 const findOwnedConversation = (id, userId) => {

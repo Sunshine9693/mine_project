@@ -75,7 +75,10 @@ const parseTaskInput = (message = '') => {
 };
 
 const parseReminderInput = (message = '') => {
-  const text = normalizeCommand(message).replace(/कल|\bkal\b/giu, 'tomorrow').replace(/आज|\baaj\b/giu, 'today');
+  const hindiHours = { एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9, दस: 10, ग्यारह: 11, बारह: 12 };
+  const text = normalizeCommand(message).replace(/[०-९]/g, (digit) => String('०१२३४५६७८९'.indexOf(digit)))
+    .replace(/(सुबह|शाम|रात|दोपहर)\s+(एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|ग्यारह|बारह)(?=\s|बजे|$)/gu, (_, period, hour) => `${period} ${hindiHours[hour]}`)
+    .replace(/कल|\bkal\b/giu, 'tomorrow').replace(/आज|\baaj\b/giu, 'today');
   const priority = /high[- ]priority|urgent|important/i.test(text) ? 'HIGH' : /low[- ]priority/i.test(text) ? 'LOW' : 'MEDIUM';
   const dateMatch = text.match(/\b(tomorrow|today|tonight|this evening|next monday|next tuesday|next wednesday|next thursday|next friday|next saturday|next sunday|\d{4}-\d{2}-\d{2})\b/i);
   const timeMatch = text.match(/\b(\d{1,2}(?::\d{2})?\s*(?:am|pm))\b/i) || text.match(/\b(\d{1,2}:\d{2})\b/);

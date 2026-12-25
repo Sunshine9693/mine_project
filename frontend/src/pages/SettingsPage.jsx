@@ -34,7 +34,7 @@ const defaultProfile = (user = {}) => ({
     autoSpeak: Boolean(user.assistantSettings?.autoSpeak),
     assistantName: user.assistantSettings?.assistantName || 'AURA',
     responseStyle: user.assistantSettings?.responseStyle || 'friendly',
-    recognitionLanguage: /^en-(US|GB|IN|AU|CA)$/i.test(user.assistantSettings?.recognitionLanguage || '')
+    recognitionLanguage: /^(en-(US|GB|IN|AU|CA)|hi-IN)$/i.test(user.assistantSettings?.recognitionLanguage || '')
       ? user.assistantSettings.recognitionLanguage : 'en-IN',
   },
 });
@@ -395,6 +395,7 @@ const SettingsPage = () => {
                       <option value="en-GB">English (United Kingdom)</option>
                       <option value="en-AU">English (Australia)</option>
                       <option value="en-CA">English (Canada)</option>
+                      <option value="hi-IN">हिंदी (India)</option>
                     </select>
                     <span className="block text-xs text-aura-text-secondary">Your browser may send speech to its online recognition service. If unavailable, AURA uses on-device English recognition.</span>
                   </label>

@@ -22,7 +22,7 @@ const setup = (t) => {
 test('English final results immediately finish a turn; interim guesses never send commands', async (t) => {
   const current = setup(t);
   let sent = 0, partial;
-  const engine = startEnglishRecognition({ locale: 'hi-IN', onFinal: () => sent++, onUnavailable() {}, onInterim: (value) => { partial = value; } });
+  const engine = startEnglishRecognition({ locale: 'en-IN', onFinal: () => sent++, onUnavailable() {}, onInterim: (value) => { partial = value; } });
   assert.equal(current().lang, 'en-IN');
   current().onresult(event('Create a task', false));
   assert.equal(sent, 0);
@@ -63,11 +63,12 @@ test('silence flush waits for the final result returned by recognition.stop', as
   engine.cancel();
 });
 
-test('English locales exclude automatic Hindi or Urdu recognition', () => {
+test('Hindi requires explicit selection and Urdu auto detection stays disabled', () => {
   assert.equal(englishLocale('ur-PK'), 'en-IN');
   assert.equal(englishLocale('auto'), 'en-IN');
   assert.equal(englishLocale('en-US'), 'en-US');
   assert.equal(englishLocale('en-GB'), 'en-GB');
+  assert.equal(englishLocale('hi-IN'), 'hi-IN');
 });
 
 test('an unresponsive browser service cannot leave Understanding stuck', async (t) => {
@@ -84,4 +85,11 @@ test('female English voice replaces a saved male voice and prefers local playbac
   assert.equal(getReplyVoice('', [david, cloud, zira], david).voice, zira);
   assert.equal(getReplyVoice('', [david]).voice, null);
   assert.equal(getReplyVoice('', [cloud, zira], cloud).voice, cloud);
+});
+
+test('Hindi replies use an installed female Hindi voice without switching to an English voice', () => {
+  const zira = { name: 'Microsoft Zira', lang: 'en-US', localService: true };
+  const swara = { name: 'Microsoft Swara', lang: 'hi-IN', localService: false };
+  assert.equal(getReplyVoice('नमस्ते', [zira, swara], zira).voice, swara);
+  assert.equal(getReplyVoice('नमस्ते', [zira], zira).voice, null);
 });

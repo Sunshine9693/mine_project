@@ -1,6 +1,8 @@
 // Normalize command scaffolding only; never translate or rewrite note contents.
 const normalizeCommand = (input = '') => {
   const text = String(input).trim().replace(/^please\s+/i, '').replace(/^कृपया\s+/u, '');
+  const remember = text.match(/^(?:यह\s+)?याद\s+(?:रखो|रखना|रखिए)(?:\s+कि)?\s+(.+)$/u);
+  if (remember) return `Remember that ${remember[1]}`;
   const separator = text.search(/[:：]/u);
   const prefix = separator >= 0 ? text.slice(0, separator) : text;
   const suffix = separator >= 0 ? text.slice(separator + 1).trim() : '';
