@@ -11,10 +11,15 @@ const logSearchDiagnostic = (event, details) => {
   }
 };
 
-const queryTerms = (query) => [...new Set(query.toLowerCase().match(/[a-z0-9]+/g) || [])];
+const SEARCH_FILLER = new Set('please explain describe tell me about what is are was were how does do can could would will you a an the using with from of to in on for and as answer search internet web source sources reliable cite citations information details find get give show'.split(' '));
+const queryTerms = (query) => {
+  const all = [...new Set(query.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [])];
+  const meaningful = all.filter((word) => !SEARCH_FILLER.has(word));
+  return meaningful.length ? meaningful : all;
+};
 
 const matchedTerms = (text, terms) => {
-  const textTerms = new Set(String(text || '').toLowerCase().match(/[a-z0-9]+/g) || []);
+  const textTerms = new Set(String(text || '').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []);
   return terms.filter((term) => textTerms.has(term));
 };
 

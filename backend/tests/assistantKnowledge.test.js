@@ -69,7 +69,7 @@ test('knowledge chat persists owned PDF context, supports images/web, respects m
   await call(alice.id,{message:'What is my secret colour?',usePastChats:true});
   assert.ok(!JSON.stringify(providerRequest).includes('private-lime'));
   t.mock.method(axios,'get',async () => ({data:{organic_results:[{title:'MDN JavaScript',link:'https://developer.mozilla.org/en-US/docs/Web/JavaScript',snippet:'JavaScript is a programming language.'}]}}));
-  const web = await call(alice.id,{message:'Explain JavaScript',webSearch:true});
+  const web = await call(alice.id,{message:'Explain JavaScript promises using reliable web sources.',webSearch:true});
   assert.equal(web.body.sources.length,1); assert.match(providerRequest.messages.at(-1).content,/WEB SOURCES/);
   const privateChat = await Conversation.create({userId:bob.id,title:'Bob secret',messages:[{role:'user',content:'Never expose private-bob-51'}]});
   provider.mock.mockImplementationOnce(async (_url, body) => {

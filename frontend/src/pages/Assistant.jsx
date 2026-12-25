@@ -255,8 +255,8 @@ const Assistant = () => {
   };
 
   return (
-    <div className="assistant-page flex-1 flex flex-col items-center gap-4 min-h-0 py-2 max-w-2xl mx-auto w-full" onPointerDownCapture={preparePlayback}>
-      <div className="w-full flex items-center justify-between px-2">
+    <div className="assistant-page flex-1 flex flex-col items-center gap-4 min-h-fit py-2 max-w-2xl mx-auto w-full" onPointerDownCapture={preparePlayback}>
+      <div className="w-full shrink-0 flex items-center justify-between px-2">
         <motion.button
           whileHover={{ scale: 1.05, x: -2 }}
           whileTap={{ scale: 0.95 }}
@@ -293,11 +293,11 @@ const Assistant = () => {
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col items-center justify-center w-full px-1 min-h-0">
-          <div className="assistant-orb"><VoiceOrb state={currentStateLabel} size="md" /></div>
+      <div className="flex-1 flex flex-col items-center justify-center w-full px-1 min-h-fit">
+          <div className={`assistant-orb ${messages.length ? 'hidden lg:block' : ''}`}><VoiceOrb state={currentStateLabel} size="md" /></div>
 
         {messages.length > 0 && (
-          <div ref={messageLogRef} role="log" aria-label="Conversation messages" aria-live="polite" className="mt-4 w-full max-w-lg max-h-56 overflow-y-auto space-y-2 px-1">
+          <div ref={messageLogRef} role="log" aria-label="Conversation messages" aria-live="polite" className="mt-4 w-full max-w-lg min-h-40 shrink-0 max-h-56 overflow-y-auto space-y-2 px-1">
             {messages.map((message, index) => (
               <div
                 key={`${message.createdAt || 'message'}-${index}`}
