@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useEffect, useRef } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import MobileNavigation from './components/MobileNavigation';
@@ -48,6 +48,8 @@ class RouteErrorBoundary extends React.Component {
 // Layout wrapper to conditional render Sidebar and Mobile Nav
 const LayoutWrapper = ({ children }) => {
   const location = useLocation();
+  const mainRef = useRef(null);
+  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [location.pathname]);
   const isLanding = location.pathname === '/';
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
 
@@ -61,7 +63,7 @@ const LayoutWrapper = ({ children }) => {
       <Sidebar />
 
       {/* Main Content Area */}
-      <main className="aura-main min-w-0 flex-1 flex flex-col px-4 md:px-8 py-6 overflow-y-auto glass-card lg:rounded-[30px] border-0 lg:border border-white/60 shadow-[0_15px_50px_rgba(120,80,160,0.04)] my-0 lg:my-4 mr-0 lg:mr-4">
+      <main ref={mainRef} id="main-content" className="aura-main min-w-0 flex-1 flex flex-col px-4 md:px-8 py-6 overflow-y-auto glass-card lg:rounded-[30px] border-0 lg:border border-white/60 shadow-[0_15px_50px_rgba(120,80,160,0.04)] my-0 lg:my-4 mr-0 lg:mr-4">
         {children}
       </main>
 

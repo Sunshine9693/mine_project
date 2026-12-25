@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Plus, Search, Pin, Trash2, PencilLine, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
+import { Plus, Search, Pin, Trash2, PencilLine, X } from 'lucide-react';
+import PageHeader from '../components/PageHeader';
 import api from '../services/api';
 import GlassCard from '../components/GlassCard';
 import PrimaryButton from '../components/PrimaryButton';
@@ -9,11 +9,15 @@ import Toast from '../components/Toast';
 const emptyForm = { title: '', content: '', tags: '', pinned: false };
 
 const NotesPage = () => {
-  const navigate = useNavigate();
   const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [form, setForm] = useState(emptyForm);
+  const editorRef = useRef(null);
+  const focusEditor = () => requestAnimationFrame(() => {
+    editorRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    editorRef.current?.querySelector('input')?.focus({ preventScroll: true });
+  });
   const [editingId, setEditingId] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -78,6 +82,7 @@ const NotesPage = () => {
       tags: (note.tags || []).join(', '),
       pinned: note.pinned,
     });
+    focusEditor();
   };
 
   const handleDelete = async (id) => {
@@ -99,19 +104,13 @@ const NotesPage = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-2rem)] select-none max-w-5xl mx-auto w-full">
-      <div className="flex items-center justify-between mb-6">
-        <button aria-label="Back to dashboard" onClick={() => navigate('/dashboard')} className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm">
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <h2 className="text-base font-semibold tracking-wide text-aura-text-primary">Notes</h2>
-        <div className="w-12" />
-      </div>
+    <div className="aura-page">
+      <PageHeader title="Notes" description="Capture ideas and keep your important notes together."><PrimaryButton onClick={() => { setEditingId(null); setForm(emptyForm); focusEditor(); }} className="text-sm px-4 py-3" icon={<Plus className="h-4 w-4" />}>Add note</PrimaryButton></PageHeader>
 
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <GlassCard className="p-5">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="relative flex-1">
+          <div className="flex flex-col sm:flex-row gap-3 mb-4">
+            <div className="relative min-w-0 flex-1 w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-aura-text-muted" />
               <input
                 value={search}
@@ -129,7 +128,7 @@ const NotesPage = () => {
             <div className="space-y-3">
               {filteredNotes.map((note) => (
                 <div key={note._id} className="rounded-2xl border border-white/60 bg-white/30 p-4">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="record-row flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 mb-1">
                         {note.pinned && <Pin className="w-3.5 h-3.5 text-aura-primary-purple" />}
@@ -137,7 +136,7 @@ const NotesPage = () => {
                       </div>
                       <p className="text-xs text-aura-text-secondary line-clamp-3 whitespace-pre-wrap">{note.content || 'No content yet.'}</p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="record-actions flex gap-1 shrink-0">
                       <button onClick={() => togglePin(note._id)} className="p-2 rounded-full hover:bg-white/50 text-aura-text-secondary" title="Pin/unpin note"><Pin className="w-4 h-4" /></button>
                       <button onClick={() => handleEdit(note)} className="p-2 rounded-full hover:bg-white/50 text-aura-text-secondary" title="Edit note"><PencilLine className="w-4 h-4" /></button>
                       <button onClick={() => handleDelete(note._id)} className="p-2 rounded-full hover:bg-red-100 text-red-500" title="Delete note"><Trash2 className="w-4 h-4" /></button>
@@ -168,7 +167,7 @@ const NotesPage = () => {
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form ref={editorRef} onSubmit={handleSubmit} className="space-y-4">
             <input
               value={form.title}
               onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}

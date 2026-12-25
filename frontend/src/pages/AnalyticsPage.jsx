@@ -12,6 +12,7 @@ import {
   Sparkles,
   Tag,
 } from 'lucide-react';
+import PageHeader from '../components/PageHeader';
 import api from '../services/api';
 
 const formatTimestamp = (value) => {
@@ -71,16 +72,11 @@ const AnalyticsPage = () => {
   const insights = analytics?.insights || [];
 
   return (
-    <div className="flex-1 min-h-[calc(100vh-2rem)] py-6 px-4 md:px-6 select-none">
-      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mx-auto max-w-6xl space-y-6">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-xs uppercase tracking-[0.25em] text-aura-text-muted">Insights</p>
-            <h1 className="mt-2 text-3xl font-semibold text-aura-text-primary">Analytics & Activity</h1>
-          </div>
-        </div>
+    <div className="aura-page">
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+        <PageHeader title="Analytics & Activity" description="A clear view of your progress and recent activity." />
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <div className="glass-card rounded-[24px] border border-white/60 p-4">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs uppercase tracking-[0.2em] text-aura-text-muted">Notes</span>
@@ -118,7 +114,7 @@ const AnalyticsPage = () => {
           </div>
         </div>
 
-        <div className="grid gap-6 xl:grid-cols-[1.3fr_0.7fr]">
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
           <section className="glass-card rounded-[28px] border border-white/60 p-5 md:p-6">
             <div className="mb-5 flex items-center gap-3">
               <div className="rounded-2xl bg-aura-lavender/60 p-2 text-aura-primary-purple">
@@ -143,7 +139,7 @@ const AnalyticsPage = () => {
                         <p className="truncate text-sm font-medium text-aura-text-primary">{item.title}</p>
                         <span className="text-[10px] uppercase tracking-[0.16em] text-aura-text-muted">{item.type}</span>
                       </div>
-                      <div className="mt-1 flex items-center justify-between gap-3 text-xs text-aura-text-secondary">
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-aura-text-secondary">
                         <span>{item.meta}</span>
                         <span>{formatTimestamp(item.timestamp)}</span>
                       </div>

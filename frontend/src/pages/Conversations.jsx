@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, MessageSquare, Plus, Trash2 } from 'lucide-react';
+import { MessageSquare, Plus, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import PageHeader from '../components/PageHeader';
 import api from '../services/api';
 import Toast from '../components/Toast';
 
@@ -45,26 +46,10 @@ const Conversations = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-[calc(100vh-2rem)] select-none max-w-3xl mx-auto w-full">
-      <div className="flex items-center justify-between mb-8">
-        <button
-          onClick={() => navigate('/dashboard')}
-          className="p-3 rounded-full glass-card text-aura-text-secondary hover:text-aura-primary-purple border border-white/70 shadow-sm"
-          title="Back to dashboard"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <h2 className="text-base font-semibold tracking-wide text-aura-text-primary">Conversations</h2>
-        <button
-          onClick={() => navigate('/assistant')}
-          className="p-3 rounded-full btn-gradient-purple text-white shadow-sm"
-          title="New conversation"
-        >
-          <Plus className="w-5 h-5" />
-        </button>
-      </div>
+    <div className="aura-page">
+      <PageHeader title="Conversations" description="Pick up where you left off, or find a past idea."><button onClick={() => navigate('/assistant')} className="inline-flex items-center gap-2 rounded-xl btn-gradient-purple text-white px-4 py-3 text-sm"><Plus className="h-4 w-4" />New chat</button></PageHeader>
 
-      <form onSubmit={search} className="glass-card rounded-2xl p-3 mb-4 flex gap-2"><input aria-label="Search chat meaning" required minLength={2} maxLength={500} placeholder="Find a plan, idea or related topic…" className="min-w-0 flex-1 bg-transparent outline-none" value={query} onChange={(e) => { searchEpoch.current++; setSearching(false); setQuery(e.target.value); setResults(null); }} /><button disabled={searching} className="btn-gradient-purple rounded-xl p-3">{searching ? 'Searching…' : 'Meaning search'}</button></form>
+      <form onSubmit={search} className="glass-card rounded-2xl p-3 mb-4 flex flex-col sm:flex-row gap-2"><input aria-label="Search chat meaning" required minLength={2} maxLength={500} placeholder="Find a plan, idea or related topic…" className="min-w-0 flex-1 bg-transparent outline-none px-2 py-3" value={query} onChange={(e) => { searchEpoch.current++; setSearching(false); setQuery(e.target.value); setResults(null); }} /><button disabled={searching} className="btn-gradient-purple rounded-xl p-3">{searching ? 'Searching…' : 'Meaning search'}</button></form>
       <p className="text-xs text-aura-text-secondary mb-4">Meaning search looks across your latest 50 saved chats. <button className="underline" onClick={() => { searchEpoch.current++; setSearching(false); setResults(null); setQuery(''); }}>Show all</button></p>
       {results !== null ? <div className="space-y-3">{!results.length && <p>No relevant chats found.</p>}{results.map((item) => <button key={item.id} className="glass-card rounded-2xl p-4 text-left w-full" onClick={() => navigate(`/assistant?conversation=${item.id}`)}><strong>{item.title}</strong><p className="text-xs mt-2 line-clamp-3">{item.excerpt}</p></button>)}</div> : loading ? (
         <div className="py-12 text-center text-xs text-aura-text-muted">Loading conversations...</div>
@@ -79,7 +64,7 @@ const Conversations = () => {
               onKeyDown={(event) => event.key === 'Enter' && navigate(`/assistant?conversation=${conversation._id}`)}
               className="glass-card hover:bg-white/45 p-4 rounded-2xl flex items-center justify-between transition-all duration-200 cursor-pointer border border-white/40 shadow-sm"
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div className="p-2 rounded-xl bg-aura-lavender/40 text-aura-soft-purple">
                   <MessageSquare className="w-4 h-4" />
                 </div>

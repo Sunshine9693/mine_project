@@ -17,14 +17,14 @@ const ProfileHeader = ({
 
   return (
     <div className="w-full space-y-6 select-none">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <button
           type="button"
           onClick={onProfileClick}
           aria-label="Open profile and personalization settings"
-          className="flex items-center gap-3 rounded-2xl text-left outline-none focus-visible:ring-2 focus-visible:ring-aura-primary-purple focus-visible:ring-offset-2"
+          className="min-w-0 max-w-full flex items-center gap-3 rounded-2xl text-left outline-none focus-visible:ring-2 focus-visible:ring-aura-primary-purple focus-visible:ring-offset-2"
         >
-          <div className="relative">
+          <div className="relative shrink-0">
             <div
               className="w-11 h-11 md:w-12 md:h-12 rounded-full overflow-hidden border border-white/80 p-[2px] shadow-sm flex items-center justify-center font-semibold text-white"
               style={{ background: `linear-gradient(135deg, ${accentColor}, #C58AF2)` }}
@@ -65,10 +65,10 @@ const ProfileHeader = ({
       </div>
 
       <div className="pt-2">
-        <h1 className="text-3xl md:text-4xl lg:text-5xl font-light tracking-tight text-aura-text-primary leading-tight">
+        <h1 className="text-2xl md:text-3xl lg:text-4xl font-light tracking-tight text-aura-text-primary leading-tight">
           {isBirthday ? `${greetingMessage}, ${displayName}! 🎂` : `${greetingMessage},`}
         </h1>
-        <h2 className="text-2xl md:text-3xl lg:text-4xl font-normal text-aura-soft-purple leading-tight">
+        <h2 className="text-xl md:text-2xl lg:text-3xl font-normal text-aura-soft-purple leading-tight">
           {isBirthday ? 'AURA is celebrating with you today!' : 'How May I Assist You Today?'}
         </h2>
         {isBirthday && (

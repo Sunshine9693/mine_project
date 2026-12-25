@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Link} from 'react-router-dom';
+import PageHeader from '../components/PageHeader';
 import api from '../services/api';
 import {prepareVisionImage,dataUrl,highlightObjects} from '../services/visionImages.js';
 
@@ -73,8 +73,8 @@ export default function VisionPage(){
       setProgress('Done. The image was processed on this device.');
     }catch(e){if(current===epoch.current){setProgress('');setError(e.message);}}finally{pending.current=null;if(current===epoch.current)setBusy('');}
   };
-  return <div className="mx-auto w-full max-w-5xl space-y-5 pb-8">
-    <header className="flex flex-wrap gap-3 justify-between items-center"><div><h1 className="text-2xl font-semibold">AURA Vision</h1><p className="text-sm mt-1 text-aura-text-secondary">Understand images, read text, find visual matches and create cutouts.</p></div><Link to="/assistant" className="underline text-sm">Back to assistant</Link></header>
+  return <div className="aura-page">
+    <PageHeader title="AURA Vision" description="Understand images, read text, find visual matches and create cutouts." backTo="/assistant" />
     <label className="glass-card rounded-2xl p-4 block"><span className="font-medium">Upload an image</span><input className="block mt-3 max-w-full text-sm" aria-label="Vision image" type="file" accept="image/png,image/jpeg,image/webp" onChange={choose} disabled={!!busy}/><span className="block text-xs mt-2">PNG, JPG or WebP · up to 3 MB. Cloud analysis uses a resized copy.</span></label>
     {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700 text-sm">{error}</p>}
     {(busy||progress)&&<p role="status" className="text-sm">{busy} {progress}</p>}

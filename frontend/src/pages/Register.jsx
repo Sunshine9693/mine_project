@@ -63,7 +63,7 @@ const Register = () => {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gradient-aura p-4 overflow-hidden relative">
+    <div className="auth-page min-h-screen w-full flex items-center justify-center bg-gradient-aura p-4 overflow-hidden relative">
       {/* Background Subtle Glowing Orbs */}
       <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-aura-soft-purple/10 rounded-full blur-3xl" />
 
@@ -75,7 +75,7 @@ const Register = () => {
         transition={{ duration: 0.6 }}
         className="w-full max-w-[420px] relative z-10"
       >
-        <GlassCard className="p-8 border border-white/80 shadow-glass-card">
+        <GlassCard className="p-5 sm:p-8 border border-white/80 shadow-glass-card">
           {/* Branding Orb Header */}
           <div className="flex flex-col items-center mb-6">
             <div className="scale-75 -my-4">

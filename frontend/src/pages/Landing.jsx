@@ -22,13 +22,13 @@ const Landing = () => {
       </motion.header>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col items-center justify-center text-center my-8 md:my-12 max-w-4xl mx-auto w-full space-y-10 md:space-y-12">
+      <main className="flex-1 flex flex-col items-center justify-center text-center my-8 md:my-12 max-w-4xl mx-auto w-full space-y-6 md:space-y-10">
         {/* Animated Voice Orb Visual Hero */}
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.8, delay: 0.2 }}
-          className="relative py-4"
+          className="relative py-4 scale-75 sm:scale-100 -my-8 sm:my-0"
         >
           <VoiceOrb state="idle" size="lg" />
         </motion.div>
@@ -39,7 +39,7 @@ const Landing = () => {
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.4 }}
-            className="text-4xl md:text-5xl lg:text-6xl font-extralight tracking-tight text-aura-text-primary leading-tight"
+            className="text-3xl md:text-5xl lg:text-6xl font-extralight tracking-tight text-aura-text-primary leading-tight"
           >
             Meet <span className="font-normal text-aura-primary-purple">AURA.</span><br className="hidden md:inline" />
             Your voice companion for every thought.
