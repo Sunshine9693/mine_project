@@ -32,10 +32,12 @@ The current implementation targets the existing single backend instance. Presenc
 
 ## Verification
 
-- Backend suite: 88 tests pass, including actual Socket.IO clients and an isolated MongoDB database for social integration tests. Tests cover authentication/origin rejection, token expiry, membership, multi-tab presence, private images, idempotent retries, read cursors, blocking, room invites, shared-note conflicts, tasks, sessions and revoked access.
-- Frontend: 27 service/hook tests pass. The existing voice test fixture now uses named female voices to match the established voice policy; production voice behavior is unchanged.
+- Backend suite: 89 tests pass, including actual Socket.IO clients and an isolated MongoDB database for social integration tests. Tests cover authentication/origin rejection, token expiry, membership, multi-tab presence, private images, idempotent message/room retries, read cursors, blocking, room invites, shared-note conflicts, tasks, sessions and revoked access.
+- Frontend: 30 service/hook tests pass, including delayed-response ordering. The voice test fixture uses named female voices to match the established voice policy; production voice behavior is unchanged.
 - Local two-user browser run: 33 checks pass across 1440, 768, 390 and 320 px. It exercises real MongoDB and Socket.IO with a test-only injected identity stub; Firebase sign-in uses the authorized QA accounts. This test stub is outside the application and is not deployed.
 - Production build passes. Lint has development-only Fast Refresh warnings and the existing Assistant cleanup warning. Dependency audits report zero known vulnerabilities after compatible dependency refreshes and the test database helper upgrade.
 - The test database helper's automatic install-time MongoDB download is disabled so deployment does not download a database binary. Tests can download one at runtime or use `MONGOMS_SYSTEM_BINARY` and `MONGOMS_VERSION` for an existing local binary.
 
 Production verification with the real Firebase middleware and existing MongoDB is recorded on the release pull request. Browser viewport checks are not physical-device testing.
+
+The [reliability follow-up](SOCIAL-RELIABILITY-QA.md) records four additional bugs reproduced on the live site and their delayed-response, typing and room-retry regressions.

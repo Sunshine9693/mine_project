@@ -71,6 +71,9 @@ test('private social chat and study rooms enforce identity, membership and durab
     });
     await t.test('typing and presence are scoped, including multiple tabs', async () => {
       const typing=event(sa,'social:typing'); sb.emit('social:typing',{threadId:dm,active:true}); assert.equal((await typing).userId,b);
+      const stopped=event(sa,'social:typing',value=>value.userId===b&&!value.active); sb.emit('social:typing',{threadId:dm,active:false}); assert.equal((await stopped).active,false);
+      sb.emit('social:typing',null); sb.emit('social:typing',{threadId:{$ne:dm},active:true});
+      const resumed=event(sa,'social:typing',value=>value.userId===b&&value.active); sb.emit('social:typing',{threadId:dm,active:true}); assert.equal((await resumed).active,true);
       const second=await open(a); sa.disconnect(); assert.equal(realtime.online(a),true);
       const offline=event(sb,'social:presence',value=>value.userId===a&&!value.online); second.disconnect(); assert.deepEqual(await offline,{userId:a,online:false});
       const online=event(sb,'social:presence',value=>value.userId===a&&value.online); sa=await open(a); assert.deepEqual(await online,{userId:a,online:true});
@@ -101,6 +104,18 @@ test('private social chat and study rooms enforce identity, membership and durab
       assert.equal((await request(b,`/invites/${invite.id}/respond`,'POST',{accept:true})).status,200);
       assert.equal((await request(b,`/threads/${room}/study`)).status,200);
       assert.equal((await request(b,`/threads/${room}/invites`,'POST',{userId:c})).status,403);
+    });
+    await t.test('simultaneous room creation and an acknowledged-response retry reuse one room', async () => {
+      const payload={title:'QA retry room',clientId:'room-retry-0001'};
+      const [first,repeated]=await Promise.all([request(a,'/rooms','POST',payload),request(a,'/rooms','POST',payload)]);
+      assert.equal(first.status,201); assert.equal(repeated.status,201);
+      assert.equal(first.body.thread.id,repeated.body.thread.id);
+      const retry=await request(a,'/rooms','POST',payload);
+      assert.equal(retry.body.thread.id,first.body.thread.id);
+      assert.equal(await models.Thread.countDocuments({title:payload.title,owner:a}),1);
+      const other=await request(b,'/rooms','POST',payload);
+      assert.notEqual(other.body.thread.id,first.body.thread.id);
+      assert.equal((await request(a,'/rooms','POST',{title:'Bad key',clientId:{$ne:'valid'}})).status,400);
     });
     await t.test('shared notes reject stale edits and shared tasks sync across members', async () => {
       const created=await request(b,`/threads/${room}/notes`,'POST',{title:'Shared plan',text:'Chapter one'}); assert.equal(created.status,201);

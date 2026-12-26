@@ -7,6 +7,7 @@ const threadSchema = new Schema({
   owner: ref,
   members: [{ type: Schema.Types.ObjectId, ref: 'User' }],
   dmKey: { type: String },
+  roomKey: { type: String },
   readBy: { type: Map, of: Schema.Types.ObjectId, default: {} },
   session: {
     startedAt: Date, endsAt: Date, startedBy: Schema.Types.ObjectId,
@@ -14,6 +15,7 @@ const threadSchema = new Schema({
   },
 }, { timestamps: true });
 threadSchema.index({ dmKey: 1 }, { unique: true, sparse: true });
+threadSchema.index({ roomKey: 1 }, { unique: true, sparse: true });
 threadSchema.index({ members: 1, updatedAt: -1 });
 const messageSchema = new Schema({
   thread: { type: Schema.Types.ObjectId, required: true, index: true }, sender: ref,
