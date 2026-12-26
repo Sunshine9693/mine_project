@@ -14,6 +14,7 @@ export default function StudyPanel({ thread, userId, tab, onRemoved }) {
   const [note, setNote] = useState(emptyNote), [editing, setEditing] = useState(null), [task, setTask] = useState('');
   const [minutes, setMinutes] = useState(25), [now, setNow] = useState(Date.now());
   const requests = useRef(createRequestOrder()), mutating = useRef(false), alive = useRef(true);
+  const panel = useRef(null), noteTitle = useRef(null);
   const base = `/social/threads/${thread.id}`;
   const refresh = useCallback(async signal => {
     if (!alive.current || mutating.current) return;
@@ -33,6 +34,11 @@ export default function StudyPanel({ thread, userId, tab, onRemoved }) {
     return () => { alive.current = false; controller.abort(); order.invalidate(); socket?.off('social:changed', update); socket?.off('connect', update); };
   }, [socket, thread.id, refresh]);
   useEffect(() => { const tick = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(tick); }, []);
+  useEffect(() => {
+    if (!editing) return;
+    panel.current?.scrollTo({ top: 0 });
+    noteTitle.current?.focus({ preventScroll: true });
+  }, [editing]);
   const run = async action => {
     if (mutating.current) return;
     mutating.current = true; requests.current.invalidate();
@@ -48,14 +54,14 @@ export default function StudyPanel({ thread, userId, tab, onRemoved }) {
   const activeSession = data.session?.endsAt && new Date(data.session.endsAt).getTime() > now && !data.session.endedAt;
   const remaining = activeSession ? Math.ceil((new Date(data.session.endsAt).getTime() - now) / 1000) : 0;
   const isOwner = thread.owner === userId;
-  return <div className="social-study space-y-5">
+  return <div ref={panel} className="social-study space-y-5">
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     {notice && <p role="status" className="rounded-xl bg-violet-50 p-3 text-sm text-violet-800">{notice}</p>}
     {loading && <p role="status" className="text-sm">Loading study tools…</p>}
     {tab === 'Notes' && <>
       <div className="flex items-center gap-2"><FileText className="h-5 w-5 text-aura-primary-purple" /><h2 className="font-semibold">Shared notes</h2></div>
       <form className="space-y-3 rounded-2xl bg-white/60 p-4" onSubmit={event => { event.preventDefault(); run(async () => { if (editing) await api.put(`${base}/notes/${editing._id}`, { ...note, version: editing.version }); else await api.post(`${base}/notes`, note); setEditing(null); setNote(emptyNote); }); }}>
-        <input disabled={busy} aria-label="Shared note title" value={note.title} onChange={e => setNote({ ...note, title: e.target.value })} required maxLength={120} placeholder="Note title" className="glass-input w-full rounded-xl p-3 text-sm" />
+        <input ref={noteTitle} disabled={busy} aria-label="Shared note title" value={note.title} onChange={e => setNote({ ...note, title: e.target.value })} required maxLength={120} placeholder="Note title" className="glass-input w-full rounded-xl p-3 text-sm" />
         <textarea disabled={busy} aria-label="Shared note content" value={note.text} onChange={e => setNote({ ...note, text: e.target.value })} maxLength={20000} rows={5} placeholder="Write something for the group…" className="glass-input w-full rounded-xl p-3 text-sm" />
         <div className="flex flex-wrap gap-2"><button disabled={busy} className={`${button} btn-gradient-purple text-white`}>{editing ? 'Save changes' : 'Add shared note'}</button>{editing && <button type="button" disabled={busy} className={button} onClick={() => { setEditing(null); setNote(emptyNote); }}>Cancel edit</button>}</div>
         <p className="text-xs text-aura-text-secondary">Everyone in this room can edit. Conflicting changes are kept for review.</p>
