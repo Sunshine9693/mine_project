@@ -47,8 +47,17 @@ function createSocialRouter({ protect = defaultProtect } = {}) {
     res.json({ thread: await threadView(thread, req.user.id, live(req)) });
   }));
   router.post('/rooms', wrap(async (req, res) => {
+    const title = text(req.body.title, 80, true);
+    if (req.body.clientId !== undefined && (typeof req.body.clientId !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(req.body.clientId))) fail(400, 'A valid room identifier is required.');
+    const roomKey = req.body.clientId ? `${req.user.id}:${req.body.clientId}` : undefined;
+    await Thread.init();
+    const existing = roomKey && await Thread.findOne({ roomKey, owner: req.user.id, kind: 'room' });
+    if (existing) return res.json({ thread: await threadView(existing, req.user.id, live(req)) });
     if (await Thread.countDocuments({ members: req.user.id }) >= 100) fail(400, 'You have reached the room limit.');
-    const thread = await Thread.create({ kind: 'room', title: text(req.body.title, 80, true), owner: req.user.id, members: [req.user.id] });
+    let thread;
+    try { thread = await Thread.create({ kind: 'room', title, owner: req.user.id, members: [req.user.id], ...(roomKey ? { roomKey } : {}) }); }
+    catch (error) { if (error.code !== 11000 || !roomKey) throw error; thread = await Thread.findOne({ roomKey, owner: req.user.id }); if (!thread) throw error; }
+    await change(req, thread);
     res.status(201).json({ thread: await threadView(thread, req.user.id, live(req)) });
   }));
   router.get('/threads/:threadId/messages', wrap(async (req, res) => {

@@ -1,7 +1,7 @@
 const { Server } = require('socket.io');
 const { getFirebaseAuth, resolveFirebaseUser } = require('./firebaseAuthService');
 const { Thread } = require('../models/Social');
-const { memberThread, checkDM } = require('./socialService');
+const { memberThread, checkDM, id } = require('./socialService');
 
 async function authenticate(token) {
   if (typeof token !== 'string' || token.length > 10000) throw new Error('Sign in to connect.');
@@ -43,13 +43,18 @@ function createSocialRealtime(server, { origins = new Set(), authenticateUser = 
     socket.join(userRoom(userId));
     if (!wasOnline) presence(userId).catch(() => {});
     const expiry = setTimeout(() => socket.disconnect(true), Math.min(expiresAt - Date.now(), 2147483647));
-    let lastTyping = 0;
+    let lastTyping = 0, typingVersion = 0, typingWindow = Date.now(), typingPackets = 0;
     socket.on('social:typing', async (data = {}) => {
-      if (Date.now() - lastTyping < 800) return;
-      lastTyping = Date.now();
+      if (!data || typeof data !== 'object' || !id(data.threadId) || typeof data.active !== 'boolean') return;
+      const now = Date.now();
+      if (now - typingWindow >= 5000) { typingWindow = now; typingPackets = 0; }
+      if (++typingPackets > 12 || (data.active === true && now - lastTyping < 800)) return;
+      lastTyping = data.active ? now : 0;
+      const version = ++typingVersion;
       try {
         const thread = await memberThread(data.threadId, userId);
         await checkDM(thread, userId);
+        if (version !== typingVersion) return;
         emitUsers(thread.members.filter(member => String(member) !== userId), 'social:typing', { threadId: String(thread._id), userId, active: data.active === true });
       } catch { /* Membership is checked for every transient event. */ }
     });
